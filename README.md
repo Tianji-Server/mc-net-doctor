@@ -21,7 +21,6 @@
 ## 编译与运行
 
 ```powershell
-cd d:\IntelliJWorkspace\ARC\mc-net-doctor
 go build -ldflags="-s -w" -o mc-net-doctor.exe .
 .\mc-net-doctor.exe
 ```
