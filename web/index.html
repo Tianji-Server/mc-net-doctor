@@ -1,0 +1,2470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MC Net Doctor — 晚高峰 QoS / FRP 中转诊断控制台</title>
+<script>
+  // Apply saved theme before first paint to avoid flash
+  (function () {
+    try {
+      if (localStorage.getItem('mc_net_doctor_theme') === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    } catch (e) {}
+  })();
+</script>
+<style>
+  :root {
+    --font-sans: 'Inter', 'Instrument Sans', 'Noto Sans SC', ui-sans-serif, system-ui,
+      -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+      'Microsoft YaHei', sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
+
+    /* QuickShop Hikari Light Theme Tokens */
+    --bg: #f5f9ff;
+    --surface: #ffffff;
+    --surface-soft: #f8fbff;
+    --surface-code: #0b1220;
+    --primary: #0868f7;
+    --primary-hover: #0754d2;
+    --navy: #081a3a;
+    --text: #102343;
+    --muted: #5b6b80;
+    --border: #d8e7fb;
+    --border-strong: #b9d4f7;
+    --selected-bg: #eff6ff;
+    --selected-border: #bfdbfe;
+
+    /* Semantic Tokens */
+    --ok: #15803d;
+    --ok-bg: #f0fdf4;
+    --ok-border: #bbf7d0;
+    --warn: #b45309;
+    --warn-bg: #fffbeb;
+    --warn-border: #fde68a;
+    --err: #dc2626;
+    --err-bg: #fef2f2;
+    --err-border: #fecaca;
+    --info: #0868f7;
+    --info-bg: #eff6ff;
+    --info-border: #bfdbfe;
+
+    /* Chart Series */
+    --chart-bg: #ffffff;
+    --chart-grid: #e2ecf9;
+    --chart-text: #5b6b80;
+    --chart-icmp: #0868f7;
+    --chart-icmp-fill: rgba(8, 104, 247, 0.14);
+    --chart-mc: #10b981;
+    --chart-mc-fill: rgba(16, 185, 129, 0.15);
+    --chart-warn-line: rgba(180, 83, 9, 0.45);
+    --chart-err: #dc2626;
+
+    /* Geometry & Elevation */
+    --r-control: 9px;
+    --r-surface: 13px;
+    --r-overlay: 18px;
+    --r-pill: 999px;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow-md: 0 6px 20px rgba(8, 26, 58, 0.08);
+    --control-h: 42px;
+    --rail-w: 258px;
+
+    /* Enlarged Readable Typography Scale (CJK-tuned) */
+    --fs-xs: 13px;
+    --fs-sm: 14px;
+    --fs-md: 15px;
+    --fs-base: 15.5px;
+    --fs-card: 17.5px;
+    --fs-section: 19px;
+    --fs-page: 27px;
+
+    color-scheme: light;
+  }
+
+  html.dark {
+    --bg: #0b1220;
+    --surface: #111c2e;
+    --surface-soft: #182538;
+    --surface-code: #080d18;
+    --primary: #3b82f6;
+    --primary-hover: #2563eb;
+    --navy: #f1f5f9;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #263449;
+    --border-strong: #354764;
+    --selected-bg: #172744;
+    --selected-border: #2b4a80;
+
+    --ok: #34d399;
+    --ok-bg: rgba(16, 185, 129, 0.14);
+    --ok-border: rgba(52, 211, 153, 0.32);
+    --warn: #fbbf24;
+    --warn-bg: rgba(245, 158, 11, 0.14);
+    --warn-border: rgba(251, 191, 36, 0.34);
+    --err: #f87171;
+    --err-bg: rgba(239, 68, 68, 0.14);
+    --err-border: rgba(248, 113, 113, 0.34);
+    --info: #60a5fa;
+    --info-bg: rgba(59, 130, 246, 0.16);
+    --info-border: rgba(96, 165, 250, 0.34);
+
+    --chart-bg: #0d1526;
+    --chart-grid: rgba(148, 163, 184, 0.14);
+    --chart-text: #94a3b8;
+    --chart-icmp: #38bdf8;
+    --chart-icmp-fill: rgba(56, 189, 248, 0.18);
+    --chart-mc: #34d399;
+    --chart-mc-fill: rgba(52, 211, 153, 0.18);
+    --chart-warn-line: rgba(251, 191, 36, 0.42);
+    --chart-err: #f87171;
+
+    --shadow-sm: 0 1px 2px rgba(2, 6, 23, 0.3);
+    --shadow-md: 0 10px 26px rgba(2, 6, 23, 0.45);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: var(--fs-base);
+    line-height: 1.66;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .num, td, .k-val, .m-val, .pt-num, .gauge-num .big {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* App Shell: Fixed Sidebar Rail + Content Column */
+  .shell {
+    display: flex;
+    min-height: 100vh;
+  }
+
+  .rail {
+    width: var(--rail-w);
+    flex-shrink: 0;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 20px 14px 16px;
+    z-index: 30;
+    overflow-y: auto;
+  }
+
+  .rail-brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 4px 8px 18px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .rail-logo {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    background: var(--navy);
+    color: #ffffff;
+    display: grid; place-items: center;
+    flex-shrink: 0;
+  }
+  html.dark .rail-logo {
+    background: var(--primary);
+  }
+  .rail-title {
+    font-size: 16.5px;
+    font-weight: 600;
+    color: var(--navy);
+    line-height: 1.25;
+  }
+  .rail-sub {
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .rail-section {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+    padding: 6px 10px 6px;
+    margin-top: 6px;
+  }
+
+  .nav-item {
+    width: 100%;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px;
+    margin-bottom: 4px;
+    border: 1px solid transparent;
+    border-radius: var(--r-control);
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: var(--fs-md);
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+  }
+  .nav-item .nav-icon {
+    width: 18px; height: 18px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+  }
+  .nav-item .nav-badge {
+    margin-left: auto;
+    font-size: 12.5px;
+    font-family: var(--font-mono);
+    padding: 1px 7px;
+    border-radius: var(--r-pill);
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .nav-item:hover { background: var(--surface-soft); }
+  }
+  .nav-item.active {
+    background: var(--selected-bg);
+    border-color: var(--selected-border);
+    color: var(--primary);
+    font-weight: 600;
+  }
+  .nav-item.active .nav-icon { color: var(--primary); }
+  .nav-item.active .nav-badge {
+    background: var(--surface);
+    border-color: var(--selected-border);
+    color: var(--primary);
+  }
+
+  .rail-footer {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .rail-net-box {
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--r-control);
+    padding: 10px 12px;
+    font-size: var(--fs-xs);
+    color: var(--muted);
+    line-height: 1.55;
+  }
+  .rail-net-box strong {
+    color: var(--text);
+    font-weight: 600;
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    word-break: break-all;
+  }
+
+  /* Main Area */
+  .main {
+    margin-left: var(--rail-w);
+    flex: 1;
+    min-width: 0;
+  }
+  .container {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 24px 28px 56px;
+  }
+
+  /* Mobile Topbar */
+  .mobile-bar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 25;
+  }
+  .rail-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 26, 58, 0.42);
+    z-index: 28;
+  }
+  @media (max-width: 980px) {
+    .mobile-bar { display: flex; }
+    .rail {
+      transform: translateX(-100%);
+      transition: transform .2s ease;
+    }
+    .rail.open { transform: translateX(0); box-shadow: var(--shadow-md); }
+    .rail-backdrop.open { display: block; }
+    .main { margin-left: 0; }
+    .container { padding: 18px 16px 48px; }
+  }
+
+  /* Page Header */
+  .page-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: var(--fs-page);
+    font-weight: 600;
+    color: var(--navy);
+    line-height: 1.25;
+  }
+  .page-desc {
+    margin: 4px 0 0;
+    font-size: var(--fs-md);
+    color: var(--muted);
+  }
+
+  /* Pills */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: var(--r-pill);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .pill .pdot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.ok { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-border); }
+  .pill.warn { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
+  .pill.error { color: var(--err); background: var(--err-bg); border-color: var(--err-border); }
+  .pill.info { color: var(--info); background: var(--info-bg); border-color: var(--info-border); }
+
+  /* Net Context Strip */
+  .net-strip {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 11px 16px;
+    margin-bottom: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-surface);
+    font-size: var(--fs-sm);
+    color: var(--muted);
+    box-shadow: var(--shadow-sm);
+  }
+  .net-strip strong { color: var(--text); font-weight: 600; font-family: var(--font-mono); }
+  .ns-sep { width: 1px; height: 15px; background: var(--border-strong); }
+
+  /* Cards */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-surface);
+    padding: 20px 22px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow-sm);
+  }
+  .card-title {
+    font-size: var(--fs-card);
+    font-weight: 600;
+    color: var(--navy);
+    margin: 0 0 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .card-sub {
+    font-size: var(--fs-sm);
+    font-weight: 400;
+    color: var(--muted);
+    font-family: var(--font-mono);
+  }
+
+  /* Controls & Inputs */
+  .controls {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr auto;
+    gap: 12px;
+    align-items: end;
+  }
+  @media (max-width: 820px) { .controls { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 520px) { .controls { grid-template-columns: 1fr; } }
+
+  label.field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--muted);
+  }
+  input[type="text"], input[type="number"] {
+    height: var(--control-h);
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    border-radius: var(--r-control);
+    padding: 0 12px;
+    font-size: var(--fs-md);
+    font-family: var(--font-mono);
+    outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  input[type="text"]:focus, input[type="number"]:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(8, 104, 247, 0.16);
+  }
+
+  /* QuickShopDashboard-style Select Box (closed + Chromium base-select picker) */
+  select:not([multiple]):not([size]) {
+    -webkit-appearance: none;
+    appearance: none;
+    height: var(--control-h);
+    min-height: var(--control-h);
+    padding: 0 34px 0 12px;
+    border: 1px solid #d5dfec;
+    border-radius: 10px;
+    background-color: var(--surface);
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b1526' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 11px center;
+    background-size: 13px 13px;
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: var(--fs-md);
+    font-weight: 500;
+    line-height: 1.35;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: pointer;
+    outline: none;
+    transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+  }
+  html.dark select:not([multiple]):not([size]) {
+    border-color: var(--border-strong);
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+  @media (hover: hover) and (pointer: fine) {
+    select:not([multiple]):not([size]):hover {
+      border-color: #9fc0ee;
+    }
+    html.dark select:not([multiple]):not([size]):hover {
+      border-color: #4b658c;
+    }
+  }
+  select:not([multiple]):not([size]):focus,
+  select:not([multiple]):not([size]):focus-visible {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(8, 104, 247, 0.16);
+  }
+  select:not([multiple]):not([size])::-ms-expand {
+    display: none;
+  }
+
+  @supports (appearance: base-select) {
+    select:not([multiple]):not([size]) {
+      appearance: base-select;
+      align-items: center;
+    }
+    select:not([multiple]):not([size])::picker-icon {
+      display: none;
+    }
+    select:not([multiple]):not([size])::picker(select) {
+      appearance: base-select;
+      margin-top: 7px;
+      padding: 5px;
+      border: 1px solid #d8e7fb;
+      border-radius: 11px;
+      background: #ffffff;
+      box-shadow: 0 18px 36px rgba(34, 78, 126, 0.16);
+      animation: qs-select-in 0.14s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+    }
+    select:not([multiple]):not([size]) option {
+      display: flex;
+      align-items: center;
+      min-height: 38px;
+      padding: 0 11px;
+      border-radius: 7px;
+      background: transparent;
+      color: #334155;
+      font-family: var(--font-sans);
+      font-size: 14.5px;
+      font-weight: 400;
+      letter-spacing: 0;
+    }
+    select:not([multiple]):not([size]) option:hover,
+    select:not([multiple]):not([size]) option:focus {
+      background: #f5f9ff;
+      color: #081a3a;
+    }
+    select:not([multiple]):not([size]) option:checked {
+      background: #edf3ff;
+      color: #0847b8;
+      font-weight: 500;
+    }
+    select:not([multiple]):not([size]) option::checkmark {
+      order: 1;
+      margin-inline-start: auto;
+      width: 14px;
+      height: 14px;
+    }
+    select:not([multiple]):not([size]) selectedcontent {
+      display: block;
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    html.dark select:not([multiple]):not([size])::picker(select) {
+      background: #111a2c;
+      border-color: #273a58;
+      color: #e2e8f0;
+      box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55);
+    }
+    html.dark select:not([multiple]):not([size]) option {
+      color: #e2e8f0;
+    }
+    html.dark select:not([multiple]):not([size]) option:hover,
+    html.dark select:not([multiple]):not([size]) option:focus {
+      background: #17233a;
+      color: #ffffff;
+    }
+    html.dark select:not([multiple]):not([size]) option:checked {
+      background: #172744;
+      color: #93c5fd;
+    }
+  }
+  @keyframes qs-select-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* QuickShopDashboard-style Custom Checkbox */
+  input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    margin: 0;
+    border-radius: 5px;
+    border: 1.5px solid var(--border-strong);
+    background-color: var(--surface);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    display: inline-grid;
+    place-content: center;
+    cursor: pointer;
+    outline: none;
+    transition: background-color .14s ease, border-color .14s ease, box-shadow .14s ease;
+  }
+  input[type="checkbox"]:checked {
+    background-color: var(--primary);
+    border-color: var(--primary);
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.2 6.6 11.3 12.6 4.8'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 13px 13px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    input[type="checkbox"]:hover {
+      border-color: var(--primary);
+    }
+  }
+  input[type="checkbox"]:focus-visible {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(8, 104, 247, 0.22);
+  }
+
+  @media (pointer: coarse) {
+    input[type="text"], input[type="number"], select { font-size: 16px; }
+  }
+
+  .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.btn {
+    height: var(--control-h);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 0 16px;
+    border-radius: var(--r-control);
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: var(--fs-md);
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color .14s ease, border-color .14s ease, transform .1s ease;
+  }
+  button.btn:focus-visible, .nav-item:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button.btn:hover:not(:disabled) {
+      background: var(--surface-soft);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+    button.btn.primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
+      color: #ffffff;
+    }
+  }
+  button.btn:active:not(:disabled) { transform: scale(0.98); }
+  button.btn:disabled { opacity: .5; cursor: not-allowed; }
+  button.btn.primary {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+    font-weight: 600;
+  }
+  button.btn.live-on {
+    background: var(--err-bg);
+    border-color: var(--err-border);
+    color: var(--err);
+    font-weight: 600;
+  }
+  button.btn.sm {
+    height: 34px;
+    padding: 0 12px;
+    font-size: var(--fs-sm);
+  }
+
+  .opts {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 18px;
+    align-items: center;
+    flex-wrap: wrap;
+    font-size: var(--fs-sm);
+    color: var(--muted);
+  }
+  .opts label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); }
+  .opts select:not([multiple]):not([size]) {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 32px 0 11px;
+    font-size: var(--fs-sm);
+  }
+
+  /* Tabs Panel */
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; animation: fadeIn .16s ease-out; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+  /* Hero Row: Gauge + Topology */
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 224px 1fr;
+    gap: 16px;
+    align-items: stretch;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 860px) { .hero-grid { grid-template-columns: 1fr; } }
+
+  .score-card {
+    margin-bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+  .gauge-wrap { position: relative; width: 132px; height: 132px; margin: 4px 0 8px; }
+  .gauge-wrap svg { transform: rotate(-90deg); width: 100%; height: 100%; }
+  .gauge-bg { fill: none; stroke: var(--border); stroke-width: 9; }
+  .gauge-fg {
+    fill: none; stroke: var(--primary); stroke-width: 9; stroke-linecap: round;
+    stroke-dasharray: 314.16; stroke-dashoffset: 314.16;
+    transition: stroke-dashoffset .65s cubic-bezier(.22,1,.36,1), stroke .25s;
+  }
+  .gauge-num {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .gauge-num .big { font-size: 34px; font-weight: 600; font-family: var(--font-mono); line-height: 1.05; }
+  .gauge-num .lbl { font-size: var(--fs-xs); color: var(--muted); margin-top: 3px; font-weight: 500; }
+
+  /* Topology */
+  .topo-card { margin-bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+  .topology {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr 1fr 1.15fr 1.15fr;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0 2px;
+  }
+  @media (max-width: 780px) { .topology { grid-template-columns: 1fr; gap: 12px; } }
+  .node {
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--r-surface);
+    padding: 14px 12px;
+    text-align: center;
+  }
+  .node .n-icon { margin-bottom: 6px; display: inline-flex; justify-content: center; align-items: center; }
+  .node .n-title { font-weight: 600; font-size: var(--fs-md); color: var(--navy); }
+  .node .n-sub { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-xs); margin-top: 4px; word-break: break-all; }
+  .mc-fav { width: 34px; height: 34px; border-radius: 7px; image-rendering: pixelated; border: 1px solid var(--border-strong); }
+
+  .edge { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .edge-track {
+    width: 100%; height: 6px; border-radius: var(--r-pill);
+    background: var(--border);
+    position: relative; overflow: hidden;
+  }
+  .edge-track.ok { background: var(--ok-border); }
+  .edge-track.warn { background: var(--warn-border); }
+  .edge-track.error { background: var(--err-border); }
+  .edge-track::after {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 36%;
+    border-radius: var(--r-pill); opacity: 0;
+  }
+  .edge-track.ok::after {
+    opacity: 1; background: linear-gradient(90deg, transparent, #10b981, transparent);
+    animation: flow 1.5s linear infinite;
+  }
+  .edge-track.warn::after {
+    opacity: 1; background: linear-gradient(90deg, transparent, #f59e0b, transparent);
+    animation: flow 2.6s linear infinite;
+  }
+  .edge-track.error::after {
+    opacity: 1; width: 100%;
+    background: repeating-linear-gradient(90deg, #ef4444 0 8px, transparent 8px 14px);
+    animation: blink 1.2s ease-in-out infinite;
+  }
+  @keyframes flow { from { left: -40%; } to { left: 105%; } }
+  @keyframes blink { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.25; } }
+  .edge-label { font-size: var(--fs-xs); font-family: var(--font-mono); font-weight: 600; color: var(--text); text-align: center; }
+  .edge-sub { font-size: var(--fs-xs); color: var(--muted); }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 1040px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 540px) { .kpi-grid { grid-template-columns: 1fr; } }
+
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-surface);
+    padding: 16px 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .kpi .k-label {
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .kpi .k-tag {
+    font-size: 12px;
+    padding: 1px 8px;
+    border-radius: var(--r-pill);
+    background: var(--surface-soft);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .kpi .k-val {
+    font-size: 29px;
+    font-weight: 600;
+    font-family: var(--font-mono);
+    margin: 6px 0 5px;
+    line-height: 1.15;
+    color: var(--navy);
+  }
+  .kpi .k-sub { font-size: var(--fs-xs); color: var(--muted); font-family: var(--font-mono); }
+
+  .c-ok { color: var(--ok) !important; }
+  .c-warn { color: var(--warn) !important; }
+  .c-err { color: var(--err) !important; }
+  .c-info { color: var(--info) !important; }
+
+  /* Findings */
+  .finding {
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--border-strong);
+    background: var(--surface-soft);
+    border-radius: var(--r-control);
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .finding:last-child { margin-bottom: 0; }
+  .finding.ok { border-left-color: var(--ok); background: var(--ok-bg); border-color: var(--ok-border); }
+  .finding.warn { border-left-color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
+  .finding.error { border-left-color: var(--err); background: var(--err-bg); border-color: var(--err-border); }
+  .finding.info { border-left-color: var(--info); background: var(--info-bg); border-color: var(--info-border); }
+  .finding .f-title { font-weight: 600; font-size: 16px; color: var(--navy); margin-bottom: 4px; }
+  .finding .f-detail { font-size: var(--fs-md); color: var(--text); max-width: 78ch; }
+  .finding .f-advice {
+    margin-top: 8px;
+    padding: 8px 12px;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    font-size: var(--fs-sm);
+    color: var(--primary-hover);
+    font-weight: 500;
+  }
+  html.dark .finding .f-advice { color: #93c5fd; }
+
+  /* Chart */
+  .chart-wrap { position: relative; width: 100%; height: 280px; }
+  canvas {
+    width: 100%; height: 100%; display: block;
+    border-radius: var(--r-control);
+    background: var(--chart-bg);
+    border: 1px solid var(--border);
+    cursor: crosshair;
+  }
+  .chart-tooltip {
+    position: absolute; pointer-events: none; display: none;
+    background: var(--navy);
+    color: #f8fafc;
+    border-radius: var(--r-control);
+    padding: 10px 13px;
+    font-size: var(--fs-xs);
+    font-family: var(--font-mono);
+    box-shadow: var(--shadow-md);
+    z-index: 10; min-width: 185px;
+    line-height: 1.65;
+  }
+  html.dark .chart-tooltip {
+    background: #09101d;
+    border: 1px solid var(--border-strong);
+  }
+  .legend {
+    display: flex; gap: 14px; font-size: var(--fs-sm); color: var(--muted);
+    align-items: center; flex-wrap: wrap;
+  }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+
+  /* Tables */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--r-control);
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; font-family: var(--font-mono); }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    line-height: 1.48;
+  }
+  thead th {
+    position: sticky; top: 0;
+    background: var(--surface-soft);
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  @media (hover: hover) and (pointer: fine) {
+    tbody tr:hover td { background: var(--surface-soft); }
+  }
+  .empty { color: var(--muted); text-align: center; padding: 30px 12px; font-family: var(--font-sans); font-size: var(--fs-md); }
+
+  /* QoS Lab */
+  .mtu-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 10px 0; }
+  @media (max-width: 640px) { .mtu-strip { grid-template-columns: repeat(2, 1fr); } }
+  .mtu-box {
+    border: 1px solid var(--border);
+    border-radius: var(--r-control);
+    padding: 12px 10px;
+    text-align: center;
+    background: var(--surface-soft);
+    font-family: var(--font-mono);
+  }
+  .mtu-box.ok { border-color: var(--ok-border); background: var(--ok-bg); }
+  .mtu-box.fail { border-color: var(--err-border); background: var(--err-bg); }
+  .mtu-box .m-val { font-size: 20px; font-weight: 600; }
+  .mtu-box .m-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+
+  .port-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 780px) { .port-grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 500px) { .port-grid { grid-template-columns: 1fr; } }
+  .port-tile {
+    border: 1px solid var(--border);
+    border-radius: var(--r-control);
+    padding: 13px 14px;
+    background: var(--surface-soft);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .port-tile.ok { border-color: var(--ok-border); background: var(--ok-bg); }
+  .port-tile .pt-num { font-family: var(--font-mono); font-size: 18px; font-weight: 600; color: var(--navy); }
+  .port-tile .pt-lbl { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+  .bar-compare { margin-top: 8px; }
+  .bar-row { margin-bottom: 14px; }
+  .bar-meta { display: flex; justify-content: space-between; font-size: var(--fs-sm); font-family: var(--font-mono); margin-bottom: 6px; gap: 8px; flex-wrap: wrap; }
+  .bar-bg { height: 11px; border-radius: var(--r-pill); background: var(--border); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: var(--r-pill); transition: width .45s ease; }
+
+  /* Code Blocks (FRP Studio) */
+  .code-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 14px;
+    background: var(--navy);
+    color: #e2e8f0;
+    border-radius: var(--r-surface) var(--r-surface) 0 0;
+    font-family: var(--font-mono); font-size: var(--fs-sm);
+  }
+  html.dark .code-head {
+    background: #162236;
+    border: 1px solid var(--border);
+    border-bottom: none;
+  }
+  pre.code-box {
+    margin: 0 0 16px;
+    padding: 14px 16px;
+    background: var(--surface-code);
+    color: #e2e8f0;
+    border: 1px solid var(--border);
+    border-top: none;
+    border-radius: 0 0 var(--r-surface) var(--r-surface);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    line-height: 1.65;
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  .dns-checks {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin: 12px 0;
+  }
+  @media (max-width: 900px) { .dns-checks { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) { .dns-checks { grid-template-columns: 1fr; } }
+  .dns-check-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 13px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--text);
+    cursor: pointer;
+    user-select: none;
+    transition: background-color .14s ease, border-color .14s ease;
+  }
+  .dns-check-item:has(input:checked) {
+    background: var(--selected-bg);
+    border-color: var(--selected-border);
+    color: var(--navy);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .dns-check-item:hover {
+      border-color: var(--primary);
+    }
+  }
+  .dns-check-item .dc-sub { display: block; font-size: 12.5px; font-weight: 400; font-family: var(--font-mono); color: var(--muted); }
+
+  /* Toast */
+  .toast {
+    position: fixed; right: 24px; bottom: 24px; z-index: 99;
+    background: var(--navy);
+    color: #ffffff;
+    padding: 12px 18px;
+    border-radius: var(--r-control);
+    font-size: var(--fs-md);
+    font-weight: 500;
+    box-shadow: var(--shadow-md);
+    opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  html.dark .toast { background: #1e293b; border: 1px solid var(--border-strong); }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  .spinner {
+    display: inline-block; width: 14px; height: 14px;
+    border: 2px solid rgba(255,255,255,.35); border-top-color: #fff;
+    border-radius: 50%; animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<!-- Mobile Top Bar -->
+<div class="mobile-bar">
+  <button class="btn sm" onclick="toggleRail()" aria-label="打开菜单">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    菜单
+  </button>
+  <strong style="font-size:16px;color:var(--navy);">MC Net Doctor</strong>
+  <button class="btn sm" onclick="toggleTheme()" id="themeBtnMobile">切换主题</button>
+</div>
+<div id="railBackdrop" class="rail-backdrop" onclick="toggleRail(false)"></div>
+
+<div class="shell">
+  <!-- Fixed Sidebar Rail (QuickShop Console Style) -->
+  <aside id="rail" class="rail">
+    <div class="rail-brand">
+      <div class="rail-logo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+        </svg>
+      </div>
+      <div>
+        <div class="rail-title">MC Net Doctor</div>
+        <div class="rail-sub">QoS 诊断控制台 · v2.1</div>
+      </div>
+    </div>
+
+    <div class="rail-section">网络诊断</div>
+    <button class="nav-item active" data-tab="overview" onclick="switchTab('overview', this)">
+      <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></span>
+      核心诊断总览
+    </button>
+    <button class="nav-item" data-tab="dns" onclick="switchTab('dns', this)">
+      <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span>
+      自选 DNS 测试
+    </button>
+    <button class="nav-item" data-tab="qos" onclick="switchTab('qos', this)">
+      <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>
+      QoS &amp; MTU 专项
+    </button>
+
+    <div class="rail-section">调优与留档</div>
+    <button class="nav-item" data-tab="frp" onclick="switchTab('frp', this)">
+      <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></span>
+      FRP 抗 QoS 配置
+    </button>
+    <button class="nav-item" data-tab="history" onclick="switchTab('history', this)">
+      <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+      历史对比
+      <span id="histCount" class="nav-badge">0</span>
+    </button>
+
+    <div class="rail-footer">
+      <div class="rail-net-box">
+        本机公网出口
+        <strong id="railClientIP">检测中...</strong>
+        <span id="railClientV6">IPv6 检测中...</span>
+      </div>
+      <button class="btn sm" style="width:100%;" onclick="toggleTheme()" id="themeBtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        <span id="themeLbl">切换深色模式</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <h1>MC 晚高峰链路诊断台</h1>
+          <p class="page-desc">分段拆解「玩家 → 云中转」与「FRP → 家宽」回源耗时，快速定位晚高峰 QoS 与断流根因。</p>
+        </div>
+        <div id="overallBadge" class="pill info"><span class="pdot"></span>等待体检</div>
+      </div>
+
+      <!-- Network Context Strip -->
+      <div class="net-strip">
+        <span>出口画像: <strong id="nrClient">检测中...</strong></span>
+        <span class="ns-sep"></span>
+        <span>本机 IPv6: <strong id="nrV6">检测中...</strong></span>
+        <span class="ns-sep"></span>
+        <span>中转位置: <strong id="nrTarget">--</strong></span>
+        <span id="nrHint" style="margin-left:auto;color:var(--primary);font-weight:500;"></span>
+      </div>
+
+      <!-- Target Control Card -->
+      <div class="card">
+        <div class="controls">
+          <label class="field">
+            MC 服务器域名或 IP
+            <input id="hostInput" type="text" value="233.ci" placeholder="例如 233.ci 或 59.110.156.10" />
+          </label>
+          <label class="field">
+            MC 端口（留空自动 SRV/25565）
+            <input id="portInput" type="number" placeholder="25565" min="1" max="65535" />
+          </label>
+          <label class="field">
+            FRP 端口（可选，如 443 / 7000）
+            <input id="frpPortInput" type="number" placeholder="可选" min="1" max="65535" />
+          </label>
+          <div class="btn-group">
+            <button id="btnDiag" class="btn primary" onclick="runDiagnose()">一键全面体检</button>
+            <button id="btnLive" class="btn" onclick="toggleLive()">实时监控</button>
+            <button id="btnCopy" class="btn" onclick="copyReport()" disabled>复制报告</button>
+          </div>
+        </div>
+        <div class="opts">
+          <label>解析 DNS
+            <select id="optDNS" onchange="onDNSSelectChange()">
+              <option value="auto" selected>自动 DoH（阿里 / 腾讯）</option>
+              <option value="alidns">阿里 DoH (223.5.5.5)</option>
+              <option value="dnspod">腾讯 DNSPod DoH</option>
+              <option value="cloudflare">Cloudflare DoH (1.1.1.1)</option>
+              <option value="google">Google DoH (8.8.8.8)</option>
+              <option value="114.114.114.114">114 DNS (UDP)</option>
+              <option value="system">本机系统 DNS</option>
+              <option value="custom">自定义 DNS...</option>
+            </select>
+          </label>
+          <input id="optCustomDNS" type="text" placeholder="IP 或 DoH URL，如 180.76.76.76" style="display:none;height:34px;width:240px;font-size:13.5px;" />
+          <label><input id="optTrace" type="checkbox" checked /> 路由追踪</label>
+          <label>监控间隔
+            <select id="optInterval">
+              <option value="1000">1.0 秒</option>
+              <option value="1500" selected>1.5 秒</option>
+              <option value="3000">3.0 秒</option>
+              <option value="5000">5.0 秒</option>
+            </select>
+          </label>
+          <span id="statusText" style="margin-left:auto;font-family:var(--font-mono);color:var(--primary);font-weight:500;"></span>
+        </div>
+      </div>
+
+      <!-- TAB 1: OVERVIEW -->
+      <div id="tab-overview" class="tab-panel active">
+        <div class="hero-grid">
+          <div class="card score-card">
+            <div class="card-title" style="justify-content:center;margin-bottom:4px;">链路健康评分</div>
+            <div class="gauge-wrap">
+              <svg viewBox="0 0 120 120">
+                <circle class="gauge-bg" cx="60" cy="60" r="50"></circle>
+                <circle id="gaugeFg" class="gauge-fg" cx="60" cy="60" r="50"></circle>
+              </svg>
+              <div class="gauge-num">
+                <span id="scoreVal" class="big">--</span>
+                <span id="scoreLbl" class="lbl">等待体检</span>
+              </div>
+            </div>
+            <div id="metaTime" style="font-size:13px;font-family:var(--font-mono);color:var(--muted);">--</div>
+          </div>
+
+          <div class="card topo-card">
+            <div class="card-title">
+              <span>分段链路拓扑</span>
+              <span id="motdPreview" class="card-sub"></span>
+            </div>
+            <div class="topology">
+              <div class="node">
+                <div class="n-icon">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.9"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                </div>
+                <div class="n-title">当前测试机</div>
+                <div id="nodeClient" class="n-sub">本机网络</div>
+              </div>
+
+              <div class="edge">
+                <div id="edge1Label" class="edge-label">ICMP: --</div>
+                <div id="edge1Line" class="edge-track"></div>
+                <div class="edge-sub">玩家 → 云中转</div>
+              </div>
+
+              <div class="node">
+                <div class="n-icon">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="1.9"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+                </div>
+                <div class="n-title">中转服务器</div>
+                <div id="nodeRelay" class="n-sub">--</div>
+              </div>
+
+              <div class="edge">
+                <div id="edge2Label" class="edge-label">回源增量: --</div>
+                <div id="edge2Line" class="edge-track"></div>
+                <div class="edge-sub">FRP → 家宽</div>
+              </div>
+
+              <div class="node">
+                <div class="n-icon" id="mcNodeIcon">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="1.9"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                </div>
+                <div class="n-title">MC 服务端</div>
+                <div id="nodeMC" class="n-sub">--</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI Row -->
+        <div class="kpi-grid">
+          <div class="kpi">
+            <div class="k-label"><span>中转机 ICMP 延迟</span><span class="k-tag">段 1</span></div>
+            <div id="kpiIcmp" class="k-val">--</div>
+            <div id="kpiIcmpSub" class="k-sub">丢包 -- · 抖动 --</div>
+          </div>
+          <div class="kpi">
+            <div class="k-label"><span>MC 端到端 Ping</span><span class="k-tag">全程</span></div>
+            <div id="kpiMc" class="k-val">--</div>
+            <div id="kpiMcSub" class="k-sub">成功率 -- · 抖动 --</div>
+          </div>
+          <div class="kpi">
+            <div class="k-label"><span>FRP 回源增量</span><span class="k-tag">段 2</span></div>
+            <div id="kpiDelta" class="k-val">--</div>
+            <div id="kpiDeltaSub" class="k-sub">MC-Ping 减去中转 ICMP</div>
+          </div>
+          <div class="kpi">
+            <div class="k-label"><span>DNS / 服务画像</span><span class="k-tag">信息</span></div>
+            <div id="kpiInfo" class="k-val" style="font-size:19px;line-height:1.35;">--</div>
+            <div id="kpiInfoSub" class="k-sub">等待探测</div>
+          </div>
+        </div>
+
+        <!-- Auto Findings -->
+        <div class="card">
+          <div class="card-title">自动根因分析与优化建议</div>
+          <div id="findingsBox"><div class="empty">点击「一键全面体检」运行完整分段测试，自动判断卡顿位置</div></div>
+        </div>
+
+        <!-- Latency Chart -->
+        <div class="card">
+          <div class="card-title">
+            <span>延迟与丢包时序图</span>
+            <div class="legend">
+              <span><i class="dot" style="background:var(--chart-icmp)"></i>中转 ICMP</span>
+              <span><i class="dot" style="background:var(--chart-mc)"></i>MC 端到端</span>
+              <span><i class="dot" style="background:var(--chart-err)"></i>丢包 / 超时 / EOF</span>
+              <span id="liveStats" style="font-family:var(--font-mono);color:var(--text);font-weight:500;"></span>
+              <button class="btn sm" onclick="exportChartPNG()">保存 PNG</button>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="chartCanvas"></canvas>
+            <div id="chartTooltip" class="chart-tooltip"></div>
+          </div>
+        </div>
+
+        <!-- Detail Tables -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">
+              <span>MC 协议握手明细</span>
+              <span id="mcErrBadge" class="card-sub"></span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>轮次</th><th>TCP</th><th>Status</th><th>MC-Ping</th><th>结果</th></tr></thead>
+                <tbody id="mcTableBody"><tr><td colspan="5" class="empty">暂无数据</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>路由追踪 (Traceroute)</span>
+              <span id="traceNote" class="card-sub"></span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>跳数</th><th>节点 IP</th><th>RTT 1 / 2 / 3</th></tr></thead>
+                <tbody id="traceTableBody"><tr><td colspan="3" class="empty">暂无数据</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: DNS MULTI-SERVER BENCH -->
+      <div id="tab-dns" class="tab-panel">
+        <div class="card">
+          <div class="card-title">
+            <span>自选 DNS 多源解析对比测试</span>
+            <button id="btnDnsBench" class="btn primary sm" onclick="runDNSBench()">开始多 DNS 对比</button>
+          </div>
+          <p style="margin:0 0 8px;color:var(--muted);font-size:var(--fs-md);max-width:76ch;">
+            勾选多个公共 DNS 或输入自定义 DNS（支持 IPv4 UDP 53 与 <code>https://</code> DoH），一键对比解析速度、返回 IP 是否一致、是否存在分流/劫持/Fake-IP，并可顺带测速各解析 IP 的延迟。
+          </p>
+
+          <div class="dns-checks" id="dnsPresetChecks">
+            <label class="dns-check-item"><input type="checkbox" value="system" data-label="本机系统 DNS" checked /><span>本机系统 DNS<span class="dc-sub">OS Resolver</span></span></label>
+            <label class="dns-check-item"><input type="checkbox" value="alidns" data-label="阿里 DoH" checked /><span>阿里 DoH<span class="dc-sub">223.5.5.5</span></span></label>
+            <label class="dns-check-item"><input type="checkbox" value="dnspod" data-label="腾讯 DNSPod DoH" checked /><span>腾讯 DNSPod DoH<span class="dc-sub">doh.pub</span></span></label>
+            <label class="dns-check-item"><input type="checkbox" value="cloudflare" data-label="Cloudflare DoH" checked /><span>Cloudflare DoH<span class="dc-sub">1.1.1.1</span></span></label>
+            <label class="dns-check-item"><input type="checkbox" value="google" data-label="Google DoH" checked /><span>Google DoH<span class="dc-sub">8.8.8.8</span></span></label>
+            <label class="dns-check-item"><input type="checkbox" value="114.114.114.114" data-label="114 DNS (UDP)" checked /><span>114 DNS<span class="dc-sub">114.114.114.114</span></span></label>
+            <label class="dns-check-item"><input type="checkbox" value="180.76.76.76" data-label="百度 DNS (UDP)" checked /><span>百度 DNS<span class="dc-sub">180.76.76.76</span></span></label>
+            <label class="dns-check-item"><input type="checkbox" value="119.29.29.29" data-label="DNSPod UDP" /><span>DNSPod UDP<span class="dc-sub">119.29.29.29</span></span></label>
+          </div>
+
+          <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px;">
+            <input id="dnsBenchCustom" type="text" style="flex:1;min-width:260px;" placeholder="追加自定义 DNS（逗号分隔），如 223.6.6.6, 8.8.4.4, https://dns.alidns.com/resolve" />
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-sm);color:var(--text);cursor:pointer;">
+              <input id="dnsBenchPing" type="checkbox" checked />
+              对解析出的 IP 顺带测 ICMP 延迟
+            </label>
+          </div>
+        </div>
+
+        <div id="dnsBenchSummary" class="finding info" style="display:none;margin-bottom:16px;"></div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>各 DNS 解析结果明细</span>
+            <span id="dnsBenchMeta" class="card-sub">--</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>DNS 服务器</th>
+                  <th>协议</th>
+                  <th>解析耗时</th>
+                  <th>IPv4 (A)</th>
+                  <th>IPv6 (AAAA)</th>
+                  <th>MC SRV</th>
+                  <th>IP 延迟</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="dnsBenchBody">
+                <tr><td colspan="8" class="empty">点击「开始多 DNS 对比」测试所选 DNS 服务器的解析结果</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: QOS & MTU LAB -->
+      <div id="tab-qos" class="tab-panel">
+        <div class="card">
+          <div class="card-title">
+            <span>QoS 专项体检（PMTU 分片 + 单流/4并发对比 + 常用端口矩阵）</span>
+            <button id="btnQoS" class="btn primary sm" onclick="runQoSLab()">运行专项检测</button>
+          </div>
+          <p style="margin:0;color:var(--muted);font-size:var(--fs-md);max-width:74ch;">
+            专门排查家宽 + FRP 晚高峰隐性瓶颈：检测链路是否因 <strong>MTU 过大导致分片丢包</strong>、是否存在 <strong>并发排队 / tcpMux 队头阻塞</strong>，并扫描中转机端口矩阵确认 <code>443</code> 是否适合用作 FRP TLS 伪装端口。
+          </p>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title"><span>PMTU 最大不分片探测</span><span id="mtuBadge" class="card-sub">--</span></div>
+            <div class="mtu-strip" id="mtuStrip">
+              <div class="mtu-box"><div class="m-val">1500</div><div class="m-sub">待测</div></div>
+              <div class="mtu-box"><div class="m-val">1480</div><div class="m-sub">待测</div></div>
+              <div class="mtu-box"><div class="m-val">1452</div><div class="m-sub">待测</div></div>
+              <div class="mtu-box"><div class="m-val">1400</div><div class="m-sub">待测</div></div>
+              <div class="mtu-box"><div class="m-val">1280</div><div class="m-sub">待测</div></div>
+            </div>
+            <div id="mtuAdvice" class="finding info" style="margin-top:12px;display:none;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title"><span>单流串行 vs 4 并发流对比</span><span id="concMode" class="card-sub">--</span></div>
+            <div id="concBars" class="bar-compare">
+              <div class="empty">点击「运行专项检测」开始对比</div>
+            </div>
+            <div id="concAdvice" class="finding info" style="margin-top:12px;display:none;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>中转机常用端口可达性矩阵</span>
+            <span id="port443Tip" class="card-sub"></span>
+          </div>
+          <div id="portGrid" class="port-grid">
+            <div class="empty" style="grid-column:1/-1;">点击「运行专项检测」扫描端口状态</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: FRP CONFIG STUDIO -->
+      <div id="tab-frp" class="tab-panel">
+        <div class="card">
+          <div class="card-title">FRP 抗晚高峰 QoS 推荐配置生成器（v0.52+ TOML）</div>
+          <div class="controls" style="grid-template-columns: repeat(5, 1fr);">
+            <label class="field">抗 QoS 策略
+              <select id="frpMode" onchange="renderFRPConfig()">
+                <option value="tls443">TCP 443 + 标准 TLS（推荐）</option>
+                <option value="wss443">WSS 443 伪装（抗重度 QoS）</option>
+              </select>
+            </label>
+            <label class="field">中转机 IP / 域名
+              <input id="cfgServerAddr" type="text" value="59.110.156.10" oninput="renderFRPConfig()" />
+            </label>
+            <label class="field">FRP 控制端口
+              <input id="cfgBindPort" type="number" value="443" oninput="renderFRPConfig()" />
+            </label>
+            <label class="field">MC 端口
+              <input id="cfgMcPort" type="number" value="25565" oninput="renderFRPConfig()" />
+            </label>
+            <label class="field">认证 Token
+              <input id="cfgToken" type="text" value="ChangeMe_StrongToken_2026" oninput="renderFRPConfig()" />
+            </label>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <div class="code-head">
+              <span>frps.toml（阿里云轻量侧）</span>
+              <button class="btn sm" onclick="copyCode('codeFrps')">复制</button>
+            </div>
+            <pre id="codeFrps" class="code-box"></pre>
+          </div>
+          <div>
+            <div class="code-head">
+              <span>frpc.toml（家宽 MC 宿主机侧）</span>
+              <button class="btn sm" onclick="copyCode('codeFrpc')">复制</button>
+            </div>
+            <pre id="codeFrpc" class="code-box"></pre>
+          </div>
+        </div>
+
+        <div class="code-head">
+          <span>双端 Linux 内核 BBR + 防空闲降速命令</span>
+          <button class="btn sm" onclick="copyCode('codeBbr')">复制命令</button>
+        </div>
+        <pre id="codeBbr" class="code-box">cat &lt;&lt; 'EOF' | sudo tee -a /etc/sysctl.conf
+net.core.default_qdisc = fq
+net.ipv4.tcp_congestion_control = bbr
+net.ipv4.tcp_slow_start_after_idle = 0
+EOF
+sudo sysctl -p</pre>
+      </div>
+
+      <!-- TAB 4: HISTORY -->
+      <div id="tab-history" class="tab-panel">
+        <div class="card">
+          <div class="card-title">
+            <span>本地诊断历史记录（白天 vs 晚高峰对比，自动保留最近 15 次）</span>
+            <div class="btn-group">
+              <button class="btn sm" onclick="exportHistoryJSON()">导出 JSON</button>
+              <button class="btn sm" onclick="clearHistory()">清空历史</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>时间</th><th>目标</th><th>评分</th><th>中转 ICMP</th><th>MC 端到端</th><th>回源增量</th><th>状态</th><th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="histTableBody">
+                <tr><td colspan="8" class="empty">暂无历史记录，运行一次「一键全面体检」后自动保存</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const HIST_KEY = 'mc_net_doctor_history_v2';
+const THEME_KEY = 'mc_net_doctor_theme';
+let lastDiag = null;
+let liveTimer = null;
+let liveActive = false;
+let liveInFlight = false;
+let chartPoints = [];
+let hoverIdx = -1;
+
+const $ = (id) => document.getElementById(id);
+
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function updateThemeButton() {
+  const isDark = document.documentElement.classList.contains('dark');
+  if ($('themeLbl')) $('themeLbl').textContent = isDark ? '切换浅色模式' : '切换深色模式';
+  if ($('themeBtnMobile')) $('themeBtnMobile').textContent = isDark ? '浅色' : '深色';
+}
+
+function toggleTheme() {
+  const isDark = document.documentElement.classList.toggle('dark');
+  try { localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light'); } catch {}
+  updateThemeButton();
+  drawChart();
+}
+
+function toggleRail(force) {
+  const r = $('rail'), b = $('railBackdrop');
+  const open = typeof force === 'boolean' ? force : !r.classList.contains('open');
+  r.classList.toggle('open', open);
+  b.classList.toggle('open', open);
+}
+
+function showToast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-panel').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  $('tab-' + name).classList.add('active');
+  if (btn) btn.classList.add('active');
+  toggleRail(false);
+  if (name === 'overview') setTimeout(drawChart, 30);
+  if (name === 'frp') renderFRPConfig();
+}
+
+function setBadge(el, cls, text) {
+  el.className = 'pill ' + cls;
+  el.innerHTML = `<span class="pdot"></span>${escapeHtml(text)}`;
+}
+
+function onDNSSelectChange() {
+  const isCustom = $('optDNS').value === 'custom';
+  $('optCustomDNS').style.display = isCustom ? 'inline-block' : 'none';
+  if (isCustom) $('optCustomDNS').focus();
+}
+
+function getSelectedDNS() {
+  const sel = $('optDNS').value;
+  if (sel === 'custom') return $('optCustomDNS').value.trim() || 'auto';
+  return sel;
+}
+
+function getInputs() {
+  const dnsServer = getSelectedDNS();
+  return {
+    host: $('hostInput').value.trim(),
+    port: parseInt($('portInput').value, 10) || 0,
+    frpPort: parseInt($('frpPortInput').value, 10) || 0,
+    preferDoH: dnsServer !== 'system',
+    dnsServer,
+    runTraceroute: $('optTrace').checked,
+    intervalMs: parseInt($('optInterval').value, 10) || 1500
+  };
+}
+
+// --- Load Client & Target Network Profile ---
+async function loadNetInfo(targetIP = '') {
+  try {
+    const u = targetIP ? `/api/netinfo?target=${encodeURIComponent(targetIP)}` : '/api/netinfo';
+    const res = await fetch(u);
+    const d = await res.json();
+    if (d.client && d.client.ip) {
+      const loc = [d.client.region, d.client.city, d.client.isp].filter(Boolean).join(' ');
+      $('nrClient').textContent = `${d.client.ip} (${loc})`;
+      $('railClientIP').textContent = d.client.ip;
+    } else {
+      $('nrClient').textContent = '本地出口（归属地受限）';
+      $('railClientIP').textContent = '本机直连';
+    }
+    const v6Html = d.clientIPv6
+      ? '<span class="c-ok">可用 (支持直连)</span>'
+      : '<span style="color:var(--muted)">不可用 (仅 IPv4)</span>';
+    $('nrV6').innerHTML = v6Html;
+    $('railClientV6').innerHTML = 'IPv6: ' + (d.clientIPv6 ? '<span class="c-ok">支持</span>' : '不支持');
+    if (d.target && d.target.ip) {
+      $('nrTarget').textContent = `${d.target.ip} (${[d.target.region, d.target.city, d.target.isp].filter(Boolean).join(' ')})`;
+    }
+    $('nrHint').textContent = d.crossISPHint || '';
+  } catch {
+    $('nrClient').textContent = '离线模式';
+    $('nrV6').textContent = '未知';
+  }
+}
+
+// --- Full Diagnose ---
+async function runDiagnose() {
+  const inp = getInputs();
+  if (!inp.host) { showToast('请输入域名或 IP'); return; }
+  if (liveActive) stopLive();
+
+  const btn = $('btnDiag');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>体检中...';
+  $('statusText').textContent = '正在并发执行 DoH / ICMP / MC-SLP / Tracert...';
+  setBadge($('overallBadge'), 'info', '正在体检...');
+
+  try {
+    const res = await fetch('/api/diagnose', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        host: inp.host,
+        port: inp.port,
+        frpPort: inp.frpPort,
+        pingCount: 10,
+        mcRounds: 6,
+        runTraceroute: inp.runTraceroute,
+        preferDoH: inp.preferDoH,
+        dnsServer: inp.dnsServer
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '请求失败');
+    lastDiag = data;
+    renderDiagnose(data);
+    saveHistory(data);
+    $('btnCopy').disabled = false;
+    $('statusText').textContent = `体检完成（耗时 ${(data.durationMs/1000).toFixed(1)}s）`;
+    showToast(`体检完成，综合健康分 ${data.healthScore} 分`);
+
+    if (data.dns.resolvedIP) {
+      $('cfgServerAddr').value = data.dns.resolvedIP;
+      $('cfgMcPort').value = data.dns.resolvedPort || 25565;
+      loadNetInfo(data.dns.resolvedIP);
+    }
+  } catch (e) {
+    $('statusText').textContent = '错误: ' + e.message;
+    setBadge($('overallBadge'), 'error', '诊断出错');
+    showToast('诊断出错: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '一键全面体检';
+  }
+}
+
+function updateGauge(score, status) {
+  const fg = $('gaugeFg');
+  const circ = 2 * Math.PI * 50;
+  const pct = Math.max(0, Math.min(100, score || 0));
+  fg.style.strokeDashoffset = (circ * (1 - pct / 100)).toFixed(2);
+  let color = 'var(--ok)', lbl = '链路优良';
+  if (status === 'down' || pct < 45) { color = 'var(--err)'; lbl = '异常 / 断连'; }
+  else if (status === 'degraded' || pct < 78) { color = 'var(--warn)'; lbl = '存在波动 / QoS'; }
+  fg.style.stroke = color;
+  $('scoreVal').textContent = score;
+  $('scoreVal').style.color = color;
+  $('scoreLbl').textContent = lbl;
+}
+
+function renderDiagnose(d) {
+  $('metaTime').textContent = d.timestamp;
+  updateGauge(d.healthScore ?? 0, d.overallStatus);
+
+  if (d.overallStatus === 'healthy') setBadge($('overallBadge'), 'ok', `链路健康 · ${d.healthScore}分`);
+  else if (d.overallStatus === 'degraded') setBadge($('overallBadge'), 'warn', `拥塞 / QoS · ${d.healthScore}分`);
+  else setBadge($('overallBadge'), 'error', `服务不可达 · ${d.healthScore}分`);
+
+  $('nodeClient').textContent = d.dns.fakeIPDetected ? '本机 (TUN / Fake-IP)' : '本机直连';
+  $('nodeRelay').textContent = d.dns.resolvedIP || '解析失败';
+
+  if (d.mc.serverInfo) {
+    $('nodeMC').textContent = `${d.mc.serverInfo.versionName} (${d.mc.serverInfo.online}/${d.mc.serverInfo.max})`;
+    $('motdPreview').textContent = d.mc.serverInfo.motd ? `MOTD: ${d.mc.serverInfo.motd.replace(/§[0-9a-fk-or]/gi, '')}` : '';
+    if (d.mc.serverInfo.favicon) {
+      $('mcNodeIcon').innerHTML = `<img class="mc-fav" src="${d.mc.serverInfo.favicon}" alt="MC" />`;
+    }
+  } else {
+    $('nodeMC').textContent = `:${d.dns.resolvedPort} (${d.mc.success > 0 ? '在线' : '无响应'})`;
+    $('motdPreview').textContent = '';
+  }
+
+  const icmp = d.icmp;
+  if (icmp.received === 0) {
+    $('edge1Label').textContent = 'ICMP 无响应';
+    $('edge1Line').className = 'edge-track warn';
+  } else {
+    $('edge1Label').textContent = `${icmp.avgMs}ms · 丢包 ${icmp.lossPct}%`;
+    $('edge1Line').className = 'edge-track ' + (icmp.lossPct >= 10 || icmp.avgMs >= 150 ? 'error' : (icmp.lossPct > 2 || icmp.avgMs >= 80 ? 'warn' : 'ok'));
+  }
+
+  if (d.mc.success === 0) {
+    $('edge2Label').textContent = `MC 全部失败 (${d.mc.rounds}/${d.mc.rounds})`;
+    $('edge2Line').className = 'edge-track error';
+  } else if (d.backhaulDeltaMs !== undefined && d.backhaulDeltaMs !== null) {
+    const delta = Math.max(0, d.backhaulDeltaMs);
+    $('edge2Label').textContent = `约 +${delta.toFixed(1)}ms · 失败 ${d.mc.failPct}%`;
+    $('edge2Line').className = 'edge-track ' + (d.mc.failPct > 0 ? 'error' : (delta > 80 || d.mc.pingJitterMs > 30 ? 'warn' : 'ok'));
+  } else {
+    $('edge2Label').textContent = `E2E ${d.mc.pingAvgMs}ms · 失败 ${d.mc.failPct}%`;
+    $('edge2Line').className = 'edge-track ' + (d.mc.failPct > 0 ? 'error' : 'ok');
+  }
+
+  // KPI 1
+  const kIcmp = $('kpiIcmp');
+  if (icmp.received > 0) {
+    kIcmp.textContent = icmp.avgMs + ' ms';
+    kIcmp.className = 'k-val ' + (icmp.lossPct >= 10 || icmp.avgMs >= 150 ? 'c-err' : (icmp.lossPct > 2 || icmp.avgMs >= 80 ? 'c-warn' : 'c-ok'));
+    $('kpiIcmpSub').textContent = `最小 ${icmp.minMs} / 最大 ${icmp.maxMs} · 抖动 ${icmp.jitterMs}ms · 丢包 ${icmp.lossPct}%`;
+  } else {
+    kIcmp.textContent = '无响应';
+    kIcmp.className = 'k-val c-warn';
+    $('kpiIcmpSub').textContent = `发送 ${icmp.sent} 包全部超时（或禁 Ping）`;
+  }
+
+  // KPI 2
+  const kMc = $('kpiMc');
+  const succPct = d.mc.rounds > 0 ? Math.round((d.mc.success / d.mc.rounds) * 100) : 0;
+  if (d.mc.success > 0) {
+    kMc.textContent = d.mc.pingAvgMs + ' ms';
+    kMc.className = 'k-val ' + (d.mc.failPct > 0 ? 'c-err' : (d.mc.pingAvgMs > 120 || d.mc.pingJitterMs > 30 ? 'c-warn' : 'c-ok'));
+    $('kpiMcSub').textContent = `成功率 ${succPct}% · 抖动 ${d.mc.pingJitterMs}ms · TCP ${d.mc.tcpAvgMs}ms${d.mc.tunFakeTCP ? '(TUN)' : ''}`;
+  } else {
+    kMc.textContent = '不可达';
+    kMc.className = 'k-val c-err';
+    $('kpiMcSub').textContent = `成功率 0% (${d.mc.rounds} 轮全部失败)`;
+  }
+
+  // KPI 3
+  const kDelta = $('kpiDelta');
+  if (d.mc.success === 0) {
+    kDelta.textContent = '断连/超时';
+    kDelta.className = 'k-val c-err';
+    $('kpiDeltaSub').textContent = '无法测得回源段耗时';
+  } else if (d.backhaulDeltaMs !== undefined && d.backhaulDeltaMs !== null) {
+    const val = Math.max(0, d.backhaulDeltaMs).toFixed(1);
+    kDelta.textContent = '+' + val + ' ms';
+    kDelta.className = 'k-val ' + (d.backhaulDeltaMs > 80 ? 'c-warn' : 'c-info');
+    $('kpiDeltaSub').textContent = `E2E(${d.mc.pingAvgMs}) − ICMP(${icmp.avgMs})`;
+  } else {
+    kDelta.textContent = 'N/A';
+    kDelta.className = 'k-val';
+    $('kpiDeltaSub').textContent = 'ICMP 无响应';
+  }
+
+  // KPI 4
+  if (d.mc.serverInfo) {
+    $('kpiInfo').textContent = `${d.mc.serverInfo.versionName} (${d.mc.serverInfo.online}/${d.mc.serverInfo.max})`;
+  } else {
+    $('kpiInfo').textContent = d.dns.resolvedIP ? `${d.dns.resolvedIP}:${d.dns.resolvedPort}` : '解析失败';
+  }
+  const metaParts = [
+    `IPv4:${d.dns.dohIPv4?.[0] || d.dns.resolvedIP || '无'}`,
+    `IPv6:${d.dns.dohIPv6?.length ? '有' : '无'}`
+  ];
+  if (d.frpPort) {
+    metaParts.push(`FRP:${d.frpPort.port} ${d.frpPort.ok ? '通(' + d.frpPort.latencyMs + 'ms)' : '不通'}`);
+  }
+  $('kpiInfoSub').textContent = metaParts.join(' · ');
+
+  // Findings
+  const fb = $('findingsBox');
+  fb.innerHTML = '';
+  (d.findings || []).forEach(f => {
+    const div = document.createElement('div');
+    div.className = 'finding ' + f.level;
+    div.innerHTML = `
+      <div class="f-title">${escapeHtml(f.title)}</div>
+      <div class="f-detail">${escapeHtml(f.detail)}</div>
+      ${f.advice ? `<div class="f-advice">建议：${escapeHtml(f.advice)}</div>` : ''}
+    `;
+    fb.appendChild(div);
+  });
+
+  // MC Table
+  const tb = $('mcTableBody');
+  tb.innerHTML = '';
+  (d.mc.samples || []).forEach(s => {
+    const tr = document.createElement('tr');
+    const st = s.ok
+      ? `<span class="c-ok" style="font-weight:600;">OK</span>`
+      : `<span class="c-err" style="font-weight:600;">${escapeHtml(s.errorKind || 'ERR')}</span>`;
+    tr.innerHTML = `
+      <td>#${s.round}</td>
+      <td>${s.tcpMs} ms</td>
+      <td>${s.ok ? s.statusMs + ' ms' : '-'}</td>
+      <td>${s.ok ? s.pingMs + ' ms' : '-'}</td>
+      <td title="${escapeHtml(s.error || '')}">${st}</td>
+    `;
+    tb.appendChild(tr);
+  });
+
+  // Trace Table
+  const trb = $('traceTableBody');
+  trb.innerHTML = '';
+  if (d.trace && d.trace.hops && d.trace.hops.length > 0) {
+    $('traceNote').textContent = d.trace.suspectedTUN ? '疑似 TUN 接管（仅 1 跳）' : `共 ${d.trace.hops.length} 跳`;
+    d.trace.hops.forEach(h => {
+      const tr = document.createElement('tr');
+      const rttHtml = (h.rtts || []).map(r => {
+        if (r === '*') return '<span class="c-err">*</span>';
+        const num = parseFloat(r);
+        if (num >= 120) return `<span class="c-err">${escapeHtml(r)}</span>`;
+        if (num >= 60) return `<span class="c-warn">${escapeHtml(r)}</span>`;
+        return `<span class="c-ok">${escapeHtml(r)}</span>`;
+      }).join(' / ');
+      tr.innerHTML = `<td>${h.hop}</td><td>${escapeHtml(h.address)}</td><td>${rttHtml}</td>`;
+      trb.appendChild(tr);
+    });
+  } else {
+    $('traceNote').textContent = d.trace?.error || '未启用';
+    trb.innerHTML = `<tr><td colspan="3" class="empty">${escapeHtml(d.trace?.error || '未开启路由追踪')}</td></tr>`;
+  }
+
+  chartPoints = [];
+  const maxLen = Math.max(icmp.samples?.length || 0, d.mc.samples?.length || 0);
+  for (let i = 0; i < maxLen; i++) {
+    const is = icmp.samples?.[i];
+    const ms = d.mc.samples?.[i];
+    chartPoints.push({
+      label: '#' + (i + 1),
+      icmp: is?.ok ? is.rttMs : null,
+      icmpOk: is ? is.ok : true,
+      mc: ms?.ok ? ms.pingMs : null,
+      mcOk: ms ? ms.ok : true,
+      mcErr: ms && !ms.ok ? ms.errorKind : ''
+    });
+  }
+  updateChartSummary();
+  drawChart();
+}
+
+// --- Live Monitor ---
+function toggleLive() {
+  if (liveActive) stopLive();
+  else startLive();
+}
+
+function startLive() {
+  const inp = getInputs();
+  if (!inp.host) { showToast('请输入域名或 IP'); return; }
+  liveActive = true;
+  chartPoints = [];
+  const btn = $('btnLive');
+  btn.className = 'btn live-on';
+  btn.textContent = '停止监控';
+  $('statusText').textContent = `实时监控中（每 ${(inp.intervalMs/1000).toFixed(1)}s 采样）...`;
+  setBadge($('overallBadge'), 'info', '实时监控中');
+
+  let ipCache = (lastDiag && lastDiag.dns.inputHost === inp.host) ? lastDiag.dns.resolvedIP : '';
+  let portCache = inp.port || (lastDiag && lastDiag.dns.inputHost === inp.host ? lastDiag.dns.resolvedPort : 0);
+
+  const tick = async () => {
+    if (!liveActive || liveInFlight) return;
+    liveInFlight = true;
+    try {
+      const res = await fetch('/api/probe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          host: inp.host, realIP: ipCache, port: portCache,
+          frpPort: inp.frpPort, preferDoH: inp.preferDoH, dnsServer: inp.dnsServer
+        })
+      });
+      const p = await res.json();
+      if (p.realIP) ipCache = p.realIP;
+      if (p.port) portCache = p.port;
+
+      chartPoints.push({
+        label: p.timestamp,
+        icmp: p.icmp.ok ? p.icmp.rttMs : null,
+        icmpOk: p.icmp.ok,
+        mc: p.mc.ok ? p.mc.pingMs : null,
+        mcOk: p.mc.ok,
+        mcErr: p.mc.errorKind || ''
+      });
+      if (chartPoints.length > 60) chartPoints.shift();
+
+      $('nodeRelay').textContent = ipCache || '--';
+      $('kpiIcmp').textContent = p.icmp.ok ? p.icmp.rttMs + ' ms' : '丢包';
+      $('kpiIcmp').className = 'k-val ' + (p.icmp.ok ? 'c-info' : 'c-err');
+      $('kpiMc').textContent = p.mc.ok ? p.mc.pingMs + ' ms' : (p.mc.errorKind || '失败');
+      $('kpiMc').className = 'k-val ' + (p.mc.ok ? 'c-ok' : 'c-err');
+      if (p.icmp.ok && p.mc.ok) {
+        const delta = Math.max(0, p.mc.pingMs - p.icmp.rttMs).toFixed(1);
+        $('kpiDelta').textContent = '+' + delta + ' ms';
+        $('kpiDelta').className = 'k-val ' + (delta > 80 ? 'c-warn' : 'c-info');
+      }
+      updateChartSummary();
+      drawChart();
+    } catch (e) {
+      $('statusText').textContent = '实时探测异常: ' + e.message;
+    } finally {
+      liveInFlight = false;
+    }
+  };
+  tick();
+  liveTimer = setInterval(tick, inp.intervalMs);
+}
+
+function stopLive() {
+  liveActive = false;
+  if (liveTimer) clearInterval(liveTimer);
+  liveTimer = null;
+  const btn = $('btnLive');
+  btn.className = 'btn';
+  btn.textContent = '实时监控';
+  $('statusText').textContent = '实时监控已停止';
+}
+
+function percentile(arr, p) {
+  if (!arr.length) return 0;
+  const s = [...arr].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))];
+}
+
+function updateChartSummary() {
+  const icmps = chartPoints.filter(p => p.icmp !== null).map(p => p.icmp);
+  const mcs = chartPoints.filter(p => p.mc !== null).map(p => p.mc);
+  const mcFails = chartPoints.filter(p => !p.mcOk).length;
+  const parts = [`${chartPoints.length} 点`];
+  if (icmps.length) parts.push(`ICMP P95: ${percentile(icmps, 95)}ms`);
+  if (mcs.length) parts.push(`MC P95: ${percentile(mcs, 95)}ms`);
+  if (mcFails > 0) parts.push(`MC异常: ${mcFails}`);
+  $('liveStats').textContent = parts.join(' · ');
+}
+
+// --- Theme-Aware Interactive Area+Line Canvas Chart ---
+function drawChart() {
+  const canvas = $('chartCanvas');
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 10) return;
+  canvas.width = Math.floor(rect.width * dpr);
+  canvas.height = Math.floor(rect.height * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  const W = rect.width, H = rect.height;
+  const padL = 56, padR = 20, padT = 22, padB = 32;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+
+  const cBg = cssVar('--chart-bg');
+  const cGrid = cssVar('--chart-grid');
+  const cText = cssVar('--chart-text');
+  const cIcmp = cssVar('--chart-icmp');
+  const cIcmpFill = cssVar('--chart-icmp-fill');
+  const cMc = cssVar('--chart-mc');
+  const cMcFill = cssVar('--chart-mc-fill');
+  const cWarn = cssVar('--chart-warn-line');
+  const cErr = cssVar('--chart-err');
+
+  ctx.fillStyle = cBg;
+  ctx.fillRect(0, 0, W, H);
+
+  if (!chartPoints.length) {
+    ctx.fillStyle = cText;
+    ctx.font = '15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('运行「一键全面体检」或「实时监控」后显示双曲线与丢包标记', W / 2, H / 2);
+    return;
+  }
+
+  let maxVal = 60;
+  chartPoints.forEach(p => {
+    if (p.icmp !== null && p.icmp > maxVal) maxVal = p.icmp;
+    if (p.mc !== null && p.mc > maxVal) maxVal = p.mc;
+  });
+  maxVal = Math.ceil((maxVal * 1.22) / 10) * 10;
+
+  const n = chartPoints.length;
+  const xAt = (i) => n === 1 ? padL + plotW / 2 : padL + (plotW * i) / (n - 1);
+  const yAt = (v) => padT + plotH * (1 - Math.min(v, maxVal) / maxVal);
+
+  ctx.strokeStyle = cGrid;
+  ctx.lineWidth = 1;
+  ctx.fillStyle = cText;
+  ctx.font = '12.5px monospace';
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (plotH * i) / 4;
+    const val = Math.round(maxVal * (1 - i / 4));
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.fillText(val + 'ms', padL - 8, y + 4);
+  }
+
+  if (maxVal >= 90) {
+    const y80 = yAt(80);
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = cWarn;
+    ctx.beginPath(); ctx.moveTo(padL, y80); ctx.lineTo(W - padR, y80); ctx.stroke();
+    ctx.restore();
+  }
+
+  chartPoints.forEach((p, idx) => {
+    if (!p.mcOk || !p.icmpOk) {
+      const x = xAt(idx);
+      ctx.strokeStyle = 'rgba(220,38,38,0.32)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, padT + plotH); ctx.stroke();
+      ctx.fillStyle = cErr;
+      ctx.beginPath(); ctx.arc(x, padT + 6, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+  });
+
+  const plotSeries = (key, strokeColor, fillTop) => {
+    let seg = [];
+    const flush = () => {
+      if (seg.length >= 2) {
+        const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+        grad.addColorStop(0, fillTop);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(seg[0].x, padT + plotH);
+        seg.forEach(pt => ctx.lineTo(pt.x, pt.y));
+        ctx.lineTo(seg[seg.length - 1].x, padT + plotH);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        seg.forEach((pt, i) => i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+        ctx.stroke();
+      }
+      seg = [];
+    };
+    chartPoints.forEach((p, idx) => {
+      const v = p[key];
+      if (v === null || v === undefined) { flush(); return; }
+      seg.push({ x: xAt(idx), y: yAt(v) });
+    });
+    flush();
+
+    ctx.fillStyle = strokeColor;
+    chartPoints.forEach((p, idx) => {
+      const v = p[key];
+      if (v === null || v === undefined) return;
+      ctx.beginPath();
+      ctx.arc(xAt(idx), yAt(v), idx === hoverIdx ? 5.5 : 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  };
+
+  plotSeries('icmp', cIcmp, cIcmpFill);
+  plotSeries('mc', cMc, cMcFill);
+
+  if (hoverIdx >= 0 && hoverIdx < n) {
+    const hx = xAt(hoverIdx);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = cText;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + plotH); ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = cText;
+  ctx.textAlign = 'center';
+  const step = Math.max(1, Math.floor(n / 6));
+  for (let i = 0; i < n; i += step) {
+    ctx.fillText(chartPoints[i].label, xAt(i), H - 10);
+  }
+}
+
+$('chartCanvas').addEventListener('mousemove', (e) => {
+  if (!chartPoints.length) return;
+  const rect = e.target.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const padL = 56, padR = 20;
+  const plotW = rect.width - padL - padR;
+  const n = chartPoints.length;
+  const rel = Math.max(0, Math.min(1, (mx - padL) / Math.max(1, plotW)));
+  const idx = n === 1 ? 0 : Math.round(rel * (n - 1));
+  hoverIdx = idx;
+  drawChart();
+
+  const p = chartPoints[idx];
+  const tt = $('chartTooltip');
+  const delta = (p.icmp !== null && p.mc !== null) ? `+${Math.max(0, p.mc - p.icmp).toFixed(1)} ms` : '--';
+  tt.innerHTML = `
+    <div style="color:#93c5fd;font-weight:600;margin-bottom:4px;">采样点 ${escapeHtml(p.label)}</div>
+    <div>中转 ICMP: <strong>${p.icmp !== null ? p.icmp + ' ms' : '丢包'}</strong></div>
+    <div>MC 端到端: <strong>${p.mc !== null ? p.mc + ' ms' : (p.mcErr || '失败')}</strong></div>
+    <div>回源增量: <strong>${delta}</strong></div>
+  `;
+  tt.style.display = 'block';
+  const left = mx + 14 + 195 > rect.width ? mx - 200 : mx + 14;
+  tt.style.left = Math.max(6, left) + 'px';
+  tt.style.top = '12px';
+});
+$('chartCanvas').addEventListener('mouseleave', () => {
+  hoverIdx = -1;
+  $('chartTooltip').style.display = 'none';
+  drawChart();
+});
+
+function exportChartPNG() {
+  if (!chartPoints.length) { showToast('图表暂无数据'); return; }
+  const a = document.createElement('a');
+  a.href = $('chartCanvas').toDataURL('image/png');
+  a.download = `mc-net-doctor-${Date.now()}.png`;
+  a.click();
+  showToast('图表已保存为 PNG');
+}
+
+// --- TAB: Multi-DNS Bench ---
+async function runDNSBench() {
+  const inp = getInputs();
+  if (!inp.host) { showToast('请先在顶部输入需要测试的域名'); return; }
+
+  const servers = [];
+  document.querySelectorAll('#dnsPresetChecks input[type="checkbox"]:checked').forEach(cb => {
+    servers.push({ id: cb.value, label: cb.dataset.label || cb.value, addr: cb.value });
+  });
+  const customRaw = $('dnsBenchCustom').value.trim();
+  if (customRaw) {
+    customRaw.split(/[,;\n\s]+/).map(s => s.trim()).filter(Boolean).forEach((addr, idx) => {
+      servers.push({ id: 'custom_' + idx, label: '自定义 (' + addr + ')', addr });
+    });
+  }
+  if (!servers.length) { showToast('请至少勾选或输入一个 DNS 服务器'); return; }
+
+  const btn = $('btnDnsBench');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>测试中...';
+
+  try {
+    const res = await fetch('/api/dns-bench', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        host: inp.host,
+        servers,
+        pingResult: $('dnsBenchPing').checked
+      })
+    });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || 'DNS 对比请求失败');
+
+    const sum = $('dnsBenchSummary');
+    sum.style.display = 'block';
+    sum.className = 'finding ' + (d.uniqueIPv4s?.length === 1 ? 'ok' : (d.uniqueIPv4s?.length > 1 ? 'warn' : 'error'));
+    sum.innerHTML = `
+      <div class="f-title">对比结论（${escapeHtml(d.host)}）</div>
+      <div class="f-detail">${escapeHtml(d.summary)}</div>
+    `;
+
+    $('dnsBenchMeta').textContent = `${d.timestamp} · 共测 ${d.items.length} 个 DNS${d.fastestDNS ? ' · 最快: ' + d.fastestDNS : ''}`;
+
+    const tb = $('dnsBenchBody');
+    tb.innerHTML = '';
+    (d.items || []).forEach(it => {
+      const tr = document.createElement('tr');
+      const v4Text = it.ipv4?.length
+        ? it.ipv4.join(', ') + (it.fakeIP ? ' <span class="pill warn" style="padding:1px 7px;font-size:12px;">Fake-IP</span>' : '')
+        : (it.error ? `<span class="c-err">${escapeHtml(it.error)}</span>` : '<span style="color:var(--muted)">无</span>');
+      const v6Text = it.ipv6?.length ? it.ipv6.join(', ') : '<span style="color:var(--muted)">无</span>';
+      const srvText = it.srv?.length ? it.srv.map(s => `${s.target}:${s.port}`).join(', ') : '<span style="color:var(--muted)">无</span>';
+      let pingHtml = '<span style="color:var(--muted)">--</span>';
+      if ($('dnsBenchPing').checked && it.ok && !it.fakeIP && it.ipv4?.length) {
+        pingHtml = it.pingOK
+          ? `<span class="${it.pingMs >= 120 ? 'c-err' : (it.pingMs >= 60 ? 'c-warn' : 'c-ok')}" style="font-weight:600;">${it.pingMs} ms</span>`
+          : `<span class="c-err">超时</span>`;
+      }
+      const actionHtml = (it.ok && !it.fakeIP && it.ipv4?.length)
+        ? `<button class="btn sm" onclick="useIPForDiagnose('${escapeHtml(it.ipv4[0])}', ${it.resolvedPort || 25565})">用此 IP 体检</button>`
+        : '-';
+      tr.innerHTML = `
+        <td style="font-family:var(--font-sans);font-weight:500;">${escapeHtml(it.label)}</td>
+        <td>${escapeHtml(it.protocol)}</td>
+        <td>${it.ok ? it.latencyMs + ' ms' : '-'}</td>
+        <td>${v4Text}</td>
+        <td>${v6Text}</td>
+        <td>${srvText}</td>
+        <td>${pingHtml}</td>
+        <td>${actionHtml}</td>
+      `;
+      tb.appendChild(tr);
+    });
+    showToast(`完成 ${d.items.length} 个 DNS 解析对比`);
+  } catch (e) {
+    showToast('DNS 测试失败: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '开始多 DNS 对比';
+  }
+}
+
+function useIPForDiagnose(ip, port) {
+  $('hostInput').value = ip;
+  if (port && port !== 25565) $('portInput').value = port;
+  switchTab('overview', document.querySelector('.nav-item[data-tab="overview"]'));
+  runDiagnose();
+}
+
+// --- TAB 2: QoS & MTU Lab ---
+async function runQoSLab() {
+  const inp = getInputs();
+  if (!inp.host) { showToast('请先输入域名或 IP'); return; }
+  const btn = $('btnQoS');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>探测中...';
+
+  try {
+    const res = await fetch('/api/qos-test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        host: inp.host,
+        realIP: (lastDiag && lastDiag.dns.inputHost === inp.host) ? lastDiag.dns.resolvedIP : '',
+        port: inp.port || (lastDiag?.dns?.resolvedPort || 0),
+        frpPort: inp.frpPort,
+        preferDoH: inp.preferDoH,
+        dnsServer: inp.dnsServer
+      })
+    });
+    const d = await res.json();
+    if (!res.ok || d.error) throw new Error(d.error || '探测失败');
+
+    $('mtuBadge').textContent = d.mtu.maxMTU ? `最大不分片 MTU: ${d.mtu.maxMTU}` : '不可测';
+    const ms = $('mtuStrip');
+    ms.innerHTML = '';
+    (d.mtu.samples || []).forEach(s => {
+      const div = document.createElement('div');
+      div.className = 'mtu-box ' + (s.ok ? 'ok' : 'fail');
+      div.innerHTML = `
+        <div class="m-val ${s.ok ? 'c-ok' : 'c-err'}">${s.mtu}</div>
+        <div class="m-sub">${s.ok ? s.rttMs + ' ms' : '分片/丢包'}</div>
+      `;
+      ms.appendChild(div);
+    });
+    $('mtuAdvice').style.display = 'block';
+    $('mtuAdvice').className = 'finding ' + (d.mtu.maxMTU >= 1480 ? 'ok' : (d.mtu.maxMTU > 0 ? 'warn' : 'info'));
+    $('mtuAdvice').innerHTML = `<div class="f-detail">${escapeHtml(d.mtu.advice)}</div>`;
+
+    $('concMode').textContent = d.concurrency.mode === 'mc-slp' ? 'MC-SLP 全链路对比' : 'TCP 握手对比';
+    const sAvg = d.concurrency.serial.avgMs || 0;
+    const pAvg = d.concurrency.parallel.avgMs || 0;
+    const pMax = d.concurrency.parallel.maxMs || 0;
+    const maxRef = Math.max(50, sAvg, pAvg, pMax);
+    $('concBars').innerHTML = `
+      <div class="bar-row">
+        <div class="bar-meta"><span>串行单流（4次）</span><span>成功 ${d.concurrency.serial.success}/4 · 均值 ${sAvg}ms · 峰值 ${d.concurrency.serial.maxMs}ms</span></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, (sAvg/maxRef)*100)}%;background:var(--primary);"></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-meta"><span>4 并发流均值</span><span>成功 ${d.concurrency.parallel.success}/4 · 均值 ${pAvg}ms · 峰值 ${pMax}ms</span></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, (pAvg/maxRef)*100)}%;background:var(--ok);"></div></div>
+      </div>
+      <div class="bar-row">
+        <div class="bar-meta"><span>4 并发长尾峰值 (Max)</span><span>抖动 ${d.concurrency.parallel.jitterMs}ms</span></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, (pMax/maxRef)*100)}%;background:${pMax > sAvg * 1.8 && pMax > 80 ? 'var(--warn)' : '#6366f1'};"></div></div>
+      </div>
+    `;
+    $('concAdvice').style.display = 'block';
+    $('concAdvice').className = 'finding ' + (d.concurrency.parallel.success < d.concurrency.serial.success ? 'error' : 'info');
+    $('concAdvice').innerHTML = `<div class="f-detail">${escapeHtml(d.concurrency.conclusion)}</div>`;
+
+    $('port443Tip').textContent = d.port443Free
+      ? '443 端口空闲 → 推荐用于 FRP TLS 伪装'
+      : '443 端口已有响应（若无 Web 服务可复用或改 8443）';
+    const pg = $('portGrid');
+    pg.innerHTML = '';
+    (d.ports || []).forEach(it => {
+      const div = document.createElement('div');
+      div.className = 'port-tile ' + (it.ok ? 'ok' : '');
+      div.innerHTML = `
+        <div>
+          <div class="pt-num">:${it.port}</div>
+          <div class="pt-lbl">${escapeHtml(it.label)}${it.note ? ' · ' + escapeHtml(it.note) : ''}</div>
+        </div>
+        <span class="pill ${it.ok ? 'ok' : 'error'}" style="padding:3px 10px;">
+          ${it.ok ? it.latencyMs + 'ms' : '关闭/超时'}
+        </span>
+      `;
+      pg.appendChild(div);
+    });
+    showToast('QoS 与 MTU 专项探测完成');
+  } catch (e) {
+    showToast('专项检测失败: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '运行专项检测';
+  }
+}
+
+// --- TAB 3: FRP Config Studio ---
+function renderFRPConfig() {
+  const mode = $('frpMode').value;
+  const addr = $('cfgServerAddr').value.trim() || '你的阿里云IP';
+  const bindPort = parseInt($('cfgBindPort').value, 10) || 443;
+  const mcPort = parseInt($('cfgMcPort').value, 10) || 25565;
+  const token = $('cfgToken').value.trim() || 'ChangeMe_StrongToken';
+  const isWss = mode === 'wss443';
+
+  $('codeFrps').textContent = `# 阿里云轻量侧 frps.toml (FRP v0.52+)
+bindPort = ${bindPort}
+auth.method = "token"
+auth.token = "${token}"
+
+# 关闭多路复用：避免单流 QoS 限速与全服队头阻塞
+transport.tcpMux = false
+transport.tls.force = true
+`;
+
+  $('codeFrpc').textContent = `# 家宽 MC 宿主机侧 frpc.toml (FRP v0.52+)
+serverAddr = "${addr}"
+serverPort = ${bindPort}
+auth.method = "token"
+auth.token = "${token}"
+
+transport.tcpMux = false
+${isWss ? 'transport.protocol = "wss"' : 'transport.protocol = "tcp"'}
+transport.poolCount = 6
+transport.heartbeatInterval = 15
+transport.heartbeatTimeout = 45
+transport.tls.enable = true
+# 标准 TLS ClientHello，去除 FRP 特征首字节
+transport.tls.disableCustomTLSFirstByte = true
+
+[[proxies]]
+name = "mc-server"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = ${mcPort}
+remotePort = ${mcPort}
+transport.useCompression = false
+transport.useEncryption = false
+`;
+}
+
+async function copyCode(id) {
+  try {
+    await navigator.clipboard.writeText($(id).textContent);
+    showToast('已复制到剪贴板');
+  } catch {
+    showToast('复制失败，请手动选中复制');
+  }
+}
+
+// --- TAB 4: History ---
+function getHistory() {
+  try { return JSON.parse(localStorage.getItem(HIST_KEY) || '[]'); }
+  catch { return []; }
+}
+function saveHistory(d) {
+  const list = getHistory();
+  list.unshift(d);
+  if (list.length > 15) list.length = 15;
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(list)); } catch {}
+  renderHistory();
+}
+function renderHistory() {
+  const list = getHistory();
+  $('histCount').textContent = list.length;
+  const tb = $('histTableBody');
+  if (!list.length) {
+    tb.innerHTML = '<tr><td colspan="8" class="empty">暂无历史记录，运行一次「一键全面体检」后自动保存</td></tr>';
+    return;
+  }
+  tb.innerHTML = '';
+  list.forEach((d, idx) => {
+    const tr = document.createElement('tr');
+    const score = d.healthScore ?? '--';
+    const scCls = score >= 78 ? 'c-ok' : (score >= 45 ? 'c-warn' : 'c-err');
+    const delta = d.backhaulDeltaMs != null ? `+${Math.max(0, d.backhaulDeltaMs).toFixed(1)}ms` : 'N/A';
+    tr.innerHTML = `
+      <td>${escapeHtml(d.timestamp)}</td>
+      <td>${escapeHtml(d.dns.inputHost)} (${escapeHtml(d.dns.resolvedIP || '?')})</td>
+      <td class="${scCls}" style="font-weight:600;">${score}</td>
+      <td>${d.icmp.received > 0 ? d.icmp.avgMs + 'ms (' + d.icmp.lossPct + '%)' : '无响应'}</td>
+      <td>${d.mc.success > 0 ? d.mc.pingAvgMs + 'ms (' + d.mc.success + '/' + d.mc.rounds + ')' : '0/' + d.mc.rounds}</td>
+      <td>${delta}</td>
+      <td>${escapeHtml(d.overallStatus)}</td>
+      <td><button class="btn sm" onclick="loadHistoryItem(${idx})">回看</button></td>
+    `;
+    tb.appendChild(tr);
+  });
+}
+function loadHistoryItem(idx) {
+  const list = getHistory();
+  if (!list[idx]) return;
+  lastDiag = list[idx];
+  renderDiagnose(lastDiag);
+  $('btnCopy').disabled = false;
+  switchTab('overview', document.querySelector('.nav-item[data-tab="overview"]'));
+  showToast(`已加载 ${lastDiag.timestamp} 的诊断快照`);
+}
+function clearHistory() {
+  localStorage.removeItem(HIST_KEY);
+  renderHistory();
+  showToast('历史记录已清空');
+}
+function exportHistoryJSON() {
+  const list = getHistory();
+  if (!list.length) { showToast('暂无历史记录可导出'); return; }
+  const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `mc-net-doctor-history-${Date.now()}.json`;
+  a.click();
+  showToast('已导出历史 JSON');
+}
+
+async function copyReport() {
+  if (!lastDiag) return;
+  const d = lastDiag;
+  const lines = [
+    `【MC Net Doctor v2.1 诊断报告】 ${d.timestamp} | 健康分: ${d.healthScore}/100`,
+    `目标: ${d.dns.inputHost} -> ${d.dns.resolvedIP}:${d.dns.resolvedPort} (IPv6: ${d.dns.dohIPv6?.join(',') || '无'})`,
+    `代理环境: ${d.dns.fakeIPDetected ? '检测到 Fake-IP/TUN（已通过 DoH 解析真实 IP）' : '直连'}`,
+    `中转 ICMP: 平均 ${d.icmp.avgMs}ms (最小 ${d.icmp.minMs} / 最大 ${d.icmp.maxMs}, 抖动 ${d.icmp.jitterMs}ms, 丢包 ${d.icmp.lossPct}%)`,
+    `MC 端到端: 成功 ${d.mc.success}/${d.mc.rounds}, 平均 ${d.mc.pingAvgMs}ms, 抖动 ${d.mc.pingJitterMs}ms`,
+    d.backhaulDeltaMs != null ? `FRP 回源估算增量: +${Math.max(0, d.backhaulDeltaMs).toFixed(1)}ms` : `FRP 回源估算增量: N/A`,
+    `诊断结论:`
+  ];
+  (d.findings || []).forEach(f => lines.push(`- [${f.level.toUpperCase()}] ${f.title}: ${f.detail}`));
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'));
+    showToast('诊断报告已复制到剪贴板');
+  } catch {
+    showToast('复制失败，请检查剪贴板权限');
+  }
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+window.addEventListener('resize', drawChart);
+updateThemeButton();
+renderFRPConfig();
+renderHistory();
+drawChart();
+loadNetInfo();
+</script>
+</body>
+</html>
