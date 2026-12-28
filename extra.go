@@ -55,6 +55,8 @@ type IPGeoInfo struct {
 
 type NetInfoResponse struct {
 	Client               IPGeoInfo  `json:"client"`
+	ClientIPv4           string     `json:"clientIPv4,omitempty"`
+	ClientIPv6Addr       string     `json:"clientIPv6Addr,omitempty"`
 	Target               *IPGeoInfo `json:"target,omitempty"`
 	ClientIPv6           bool       `json:"clientIPv6"`
 	ClientSuspectedProxy bool       `json:"clientSuspectedProxy"`
@@ -391,17 +393,101 @@ func checkClientIPv6(ctx context.Context) bool {
 	return false
 }
 
+func fetchPlainIP(ctx context.Context, cli *http.Client, endpoint string, wantV6 bool) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "mc-net-doctor/2.2")
+	resp, err := cli.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return "", fmt.Errorf("status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 256))
+	if err != nil {
+		return "", err
+	}
+	ipStr := strings.TrimSpace(string(body))
+	parsed := net.ParseIP(ipStr)
+	if parsed == nil {
+		return "", fmt.Errorf("invalid ip %q", ipStr)
+	}
+	isV4 := parsed.To4() != nil
+	if wantV6 && isV4 {
+		return "", fmt.Errorf("expected ipv6, got ipv4")
+	}
+	if !wantV6 && !isV4 {
+		return "", fmt.Errorf("expected ipv4, got ipv6")
+	}
+	return parsed.String(), nil
+}
+
+var geoHTTPClientV6 = &http.Client{
+	Timeout: 3500 * time.Millisecond,
+	Transport: &http.Transport{
+		MaxIdleConns:        8,
+		MaxIdleConnsPerHost: 4,
+		IdleConnTimeout:     30 * time.Second,
+		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			d := &net.Dialer{Timeout: 2500 * time.Millisecond}
+			return d.DialContext(ctx, "tcp6", addr)
+		},
+	},
+}
+
+func fetchClientIPv4Only(ctx context.Context) string {
+	// 1. PConline is IPv4-only and routes domestic DIRECT even behind proxy rules
+	if ip, err := fetchClientPConlineIP(ctx); err == nil {
+		if p := net.ParseIP(ip); p != nil && p.To4() != nil {
+			return p.String()
+		}
+	}
+	// 2. Domestic IPv4-only + HTTPS fallbacks
+	for _, ep := range []string{"https://4.ipw.cn", "https://api-ipv4.ip.sb/ip", "https://api.ipify.org"} {
+		if ip, err := fetchPlainIP(ctx, geoHTTPClientV4, ep, false); err == nil {
+			return ip
+		}
+	}
+	return ""
+}
+
+func fetchClientIPv6Only(ctx context.Context) string {
+	for _, ep := range []string{"https://6.ipw.cn", "https://api-ipv6.ip.sb/ip", "https://api6.ipify.org"} {
+		if ip, err := fetchPlainIP(ctx, geoHTTPClientV6, ep, true); err == nil {
+			return ip
+		}
+	}
+	return ""
+}
+
 func runNetInfo(ctx context.Context, targetIP string) NetInfoResponse {
 	res := NetInfoResponse{}
+	var ipipInfo IPGeoInfo
+	var ipipErr error
+	var v4Addr, v6Addr string
+	var tcpV6OK bool
+
 	var wg sync.WaitGroup
-	wg.Add(2)
+	wg.Add(4)
 	go func() {
 		defer wg.Done()
-		res.Client = fetchClientExitGeo(ctx)
+		ipipInfo, ipipErr = fetchClientDomesticIPIP(ctx)
 	}()
 	go func() {
 		defer wg.Done()
-		res.ClientIPv6 = checkClientIPv6(ctx)
+		v4Addr = fetchClientIPv4Only(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		v6Addr = fetchClientIPv6Only(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		tcpV6OK = checkClientIPv6(ctx)
 	}()
 	if targetIP != "" && net.ParseIP(targetIP) != nil {
 		wg.Add(1)
@@ -412,6 +498,46 @@ func runNetInfo(ctx context.Context, targetIP string) NetInfoResponse {
 		}()
 	}
 	wg.Wait()
+
+	// Merge IPv4 / IPv6 addresses from IPIP + dedicated V4/V6 probes
+	if ipipErr == nil && ipipInfo.IP != "" {
+		if p := net.ParseIP(ipipInfo.IP); p != nil {
+			if p.To4() != nil && v4Addr == "" {
+				v4Addr = p.String()
+			} else if p.To4() == nil && v6Addr == "" {
+				v6Addr = p.String()
+			}
+		}
+		res.Client = ipipInfo
+	} else if v4Addr != "" {
+		geo := fetchIPGeo(ctx, v4Addr)
+		if geo.IP != "" {
+			geo.Source = "国内直连 IPv4 + " + geo.Source
+			res.Client = geo
+		} else {
+			res.Client = IPGeoInfo{IP: v4Addr, Source: "国内直连 IPv4"}
+		}
+	} else {
+		res.Client = fetchIPGeo(ctx, "")
+		if p := net.ParseIP(res.Client.IP); p != nil {
+			if p.To4() != nil && v4Addr == "" {
+				v4Addr = p.String()
+			} else if p.To4() == nil && v6Addr == "" {
+				v6Addr = p.String()
+			}
+		}
+	}
+
+	res.ClientIPv4 = v4Addr
+	res.ClientIPv6Addr = v6Addr
+	res.ClientIPv6 = tcpV6OK || v6Addr != ""
+	if res.Client.IP == "" {
+		if v4Addr != "" {
+			res.Client.IP = v4Addr
+		} else if v6Addr != "" {
+			res.Client.IP = v6Addr
+		}
+	}
 
 	// Only mark proxy exit if the resolved client exit itself is outside China while target is in China
 	if res.Target != nil && res.Client.Country != "" && res.Target.Country != "" {

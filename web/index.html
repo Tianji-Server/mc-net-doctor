@@ -1126,8 +1126,8 @@
     <div class="rail-footer">
       <div class="rail-net-box">
         本机公网出口
-        <strong id="railClientIP">检测中...</strong>
-        <span id="railClientV6">IPv6 检测中...</span>
+        <strong id="railClientIPv4">v4: 检测中...</strong>
+        <strong id="railClientIPv6" style="font-size:12px;font-weight:500;color:var(--muted);margin-top:2px;">v6: 检测中...</strong>
       </div>
       <button class="btn sm" style="width:100%;" onclick="toggleTheme()" id="themeBtn">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
@@ -1149,9 +1149,11 @@
 
       <!-- Network Context Strip -->
       <div class="net-strip">
-        <span>出口画像: <strong id="nrClient">检测中...</strong></span>
+        <span>出口 IPv4: <strong id="nrClientV4">检测中...</strong></span>
         <span class="ns-sep"></span>
-        <span>本机 IPv6: <strong id="nrV6">检测中...</strong></span>
+        <span>出口 IPv6: <strong id="nrClientV6">检测中...</strong></span>
+        <span class="ns-sep"></span>
+        <span>归属地: <strong id="nrClientLoc">--</strong></span>
         <span class="ns-sep"></span>
         <span>中转位置: <strong id="nrTarget">--</strong></span>
         <span id="nrHint" style="margin-left:auto;color:var(--primary);font-weight:500;"></span>
@@ -1673,29 +1675,35 @@ async function loadNetInfo(targetIP = '') {
     const u = targetIP ? `/api/netinfo?target=${encodeURIComponent(targetIP)}` : '/api/netinfo';
     const res = await fetch(u);
     const d = await res.json();
-    if (d.client && d.client.ip) {
-      const loc = [d.client.region, d.client.city, d.client.ispFamily || d.client.isp].filter(Boolean).join(' ');
-      const proxyTag = d.clientSuspectedProxy ? ' <span class="pill warn" style="padding:1px 8px;font-size:12px;">疑似代理出口</span>' : '';
-      $('nrClient').innerHTML = `${escapeHtml(d.client.ip)} (${escapeHtml(loc)})${proxyTag}`;
-      $('nrClient').title = d.client.source ? `数据源: ${d.client.source}` : '';
-      $('railClientIP').textContent = d.client.ip + (d.clientSuspectedProxy ? ' (代理)' : '');
-    } else {
-      $('nrClient').textContent = '本地出口（归属地受限）';
-      $('railClientIP').textContent = '本机直连';
-    }
-    const v6Html = d.clientIPv6
-      ? '<span class="c-ok">可用 (支持直连)</span>'
-      : '<span style="color:var(--muted)">不可用 (仅 IPv4)</span>';
-    $('nrV6').innerHTML = v6Html;
-    $('railClientV6').innerHTML = 'IPv6: ' + (d.clientIPv6 ? '<span class="c-ok">支持</span>' : '不支持');
+
+    const v4 = d.clientIPv4 || '';
+    const v6 = d.clientIPv6Addr || '';
+    const loc = [d.client?.region, d.client?.city, d.client?.ispFamily || d.client?.isp].filter(Boolean).join(' ');
+    const proxyTag = d.clientSuspectedProxy ? ' <span class="pill warn" style="padding:1px 8px;font-size:12px;">疑似代理出口</span>' : '';
+
+    $('nrClientV4').innerHTML = v4
+      ? escapeHtml(v4)
+      : '<span style="color:var(--muted)">未检测到</span>';
+    $('nrClientV6').innerHTML = v6
+      ? `<span class="c-ok">${escapeHtml(v6)}</span>`
+      : (d.clientIPv6 ? '<span class="c-ok">可用（地址未获取）</span>' : '<span style="color:var(--muted)">不可用</span>');
+    $('nrClientLoc').innerHTML = (loc ? escapeHtml(loc) : '未知') + proxyTag;
+    $('nrClientLoc').title = d.client?.source ? `数据源: ${d.client.source}` : '';
+
+    $('railClientIPv4').textContent = 'v4: ' + (v4 || '无');
+    $('railClientIPv4').title = v4 || '未检测到 IPv4';
+    $('railClientIPv6').textContent = 'v6: ' + (v6 || (d.clientIPv6 ? '可用' : '不可用'));
+    $('railClientIPv6').title = v6 || (d.clientIPv6 ? 'IPv6 可用' : 'IPv6 不可用');
+    $('railClientIPv6').style.color = (v6 || d.clientIPv6) ? 'var(--ok)' : 'var(--muted)';
+
     if (d.target && d.target.ip) {
       $('nrTarget').textContent = `${d.target.ip} (${[d.target.region, d.target.city, d.target.ispFamily || d.target.isp].filter(Boolean).join(' ')})`;
     }
     $('nrHint').textContent = d.crossISPHint || '';
     $('nrHint').style.color = (d.clientSuspectedProxy || d.crossISP || d.crossRegion) ? 'var(--warn)' : 'var(--ok)';
   } catch {
-    $('nrClient').textContent = '离线模式';
-    $('nrV6').textContent = '未知';
+    $('nrClientV4').textContent = '离线模式';
+    $('nrClientV6').textContent = '未知';
   }
 }
 
