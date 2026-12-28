@@ -68,7 +68,6 @@ var presetDoHMap = map[string]struct {
 }
 
 func querySingleDoHURL(ctx context.Context, endpointURL, name, qtype string) (*dohResponse, error) {
-	client := &http.Client{Timeout: 4500 * time.Millisecond}
 	sep := "?"
 	if strings.Contains(endpointURL, "?") {
 		sep = "&"
@@ -79,7 +78,7 @@ func querySingleDoHURL(ctx context.Context, endpointURL, name, qtype string) (*d
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/dns-json")
-	resp, err := client.Do(req)
+	resp, err := dohHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +130,7 @@ func normalizeDNSAddr(spec string) (mode, label, addr string) {
 	return "udp", "UDP DNS (" + s + ")", s
 }
 
-func resolveWithSpecifiedDNS(ctx context.Context, host string, dnsSpec string, explicitPort int) DNSBenchItem {
+func resolveWithSpecifiedDNS(ctx context.Context, host string, dnsSpec string, explicitPort int, portExplicit bool) DNSBenchItem {
 	mode, defLabel, addr := normalizeDNSAddr(dnsSpec)
 	item := DNSBenchItem{
 		ID:             dnsSpec,
@@ -148,7 +147,11 @@ func resolveWithSpecifiedDNS(ctx context.Context, host string, dnsSpec string, e
 	switch mode {
 	case "auto":
 		item.Protocol = "DoH"
-		dnsRes := resolveTargetDNS(ctx, host, explicitPort, true)
+		passPort := 0
+		if portExplicit {
+			passPort = item.ResolvedPort
+		}
+		dnsRes := resolveTargetDNS(ctx, host, passPort, true)
 		item.LatencyMs = round2(float64(time.Since(t0).Microseconds()) / 1000.0)
 		item.Label = dnsRes.DoHProvider
 		if item.Label == "" {
@@ -165,7 +168,7 @@ func resolveWithSpecifiedDNS(ctx context.Context, host string, dnsSpec string, e
 	case "doh":
 		item.Protocol = "DoH"
 		srvTarget := host
-		if explicitPort <= 0 {
+		if !portExplicit {
 			if dr, err := querySingleDoHURL(ctx, addr, "_minecraft._tcp."+host, "SRV"); err == nil && dr != nil {
 				for _, ans := range dr.Answer {
 					if ans.Type == 33 {
@@ -245,7 +248,7 @@ func resolveWithSpecifiedDNS(ctx context.Context, host string, dnsSpec string, e
 		defer cancel()
 
 		srvTarget := host
-		if explicitPort <= 0 {
+		if !portExplicit {
 			if _, srvs, err := resolver.LookupSRV(qCtx, "minecraft", "tcp", host); err == nil && len(srvs) > 0 {
 				for _, s := range srvs {
 					item.SRV = append(item.SRV, SRVRecord{
@@ -321,7 +324,7 @@ func resolveWithSpecifiedDNS(ctx context.Context, host string, dnsSpec string, e
 }
 
 func runDNSBench(ctx context.Context, req DNSBenchRequest) DNSBenchResponse {
-	host, _ := parseHostPortInput(req.Host, 0)
+	host, port, portExplicit := parseHostPortInput(req.Host, 0)
 	resp := DNSBenchResponse{
 		Timestamp: time.Now().Format("2006-01-02 15:04:05"),
 		Host:      host,
@@ -350,12 +353,11 @@ func runDNSBench(ctx context.Context, req DNSBenchRequest) DNSBenchResponse {
 		wg.Add(1)
 		go func(idx int, opt DNSServerOption) {
 			defer wg.Done()
-			res := resolveWithSpecifiedDNS(ctx, host, opt.Addr, 0)
+			res := resolveWithSpecifiedDNS(ctx, host, opt.Addr, port, portExplicit)
 			res.ID = opt.ID
 			if opt.Label != "" {
 				res.Label = opt.Label
 			}
-			// Optional quick ICMP ping to first real IPv4
 			if req.PingResult && res.OK && !res.FakeIP && len(res.IPv4) > 0 {
 				ps := singleICMPPing(ctx, res.IPv4[0], 1)
 				res.PingOK = ps.OK
@@ -367,18 +369,17 @@ func runDNSBench(ctx context.Context, req DNSBenchRequest) DNSBenchResponse {
 	wg.Wait()
 	resp.Items = items
 
-	// Analyze consistency & fastest DNS
 	uniqueSet := map[string]bool{}
-	var fastestLabel string
-	fastestMs := 999999.0
+	var fastestDoH string
+	fastestDoHMs := 999999.0
 	for _, it := range items {
 		if it.OK && !it.FakeIP {
 			for _, ip := range it.IPv4 {
 				uniqueSet[ip] = true
 			}
-			if it.LatencyMs > 0 && it.LatencyMs < fastestMs {
-				fastestMs = it.LatencyMs
-				fastestLabel = fmt.Sprintf("%s (%.1fms)", it.Label, it.LatencyMs)
+			if it.Protocol == "DoH" && it.LatencyMs > 0 && it.LatencyMs < fastestDoHMs {
+				fastestDoHMs = it.LatencyMs
+				fastestDoH = fmt.Sprintf("%s (%.1fms)", it.Label, it.LatencyMs)
 			}
 		}
 	}
@@ -386,22 +387,22 @@ func runDNSBench(ctx context.Context, req DNSBenchRequest) DNSBenchResponse {
 		resp.UniqueIPv4s = append(resp.UniqueIPv4s, ip)
 	}
 	sort.Strings(resp.UniqueIPv4s)
-	resp.FastestDNS = fastestLabel
+	resp.FastestDNS = fastestDoH
 	resp.Consistent = len(resp.UniqueIPv4s) <= 1
 
 	switch {
 	case len(resp.UniqueIPv4s) == 0:
 		resp.Summary = "所有有效公共 DNS 均未返回真实 IPv4 记录，请检查域名配置或网络连通性。"
 	case len(resp.UniqueIPv4s) == 1:
-		resp.Summary = fmt.Sprintf("各公共 DNS 解析高度一致，均指向 %s（未发现分流差异或 DNS 污染）。最快响应：%s。", resp.UniqueIPv4s[0], fastestLabel)
+		resp.Summary = fmt.Sprintf("各公共 DNS 解析一致，均指向 %s（未见分流或污染差异）。注意：DoH 耗时含 HTTPS/TLS 握手且可能经过系统代理，仅建议同协议对比，核心应关注解析 IP 一致性与目标 IP 延迟。", resp.UniqueIPv4s[0])
 	default:
-		resp.Summary = fmt.Sprintf("检测到 %d 个不同解析 IP（%s），说明存在智能分流解析、多线负载均衡或部分 DNS 缓存/劫持差异，建议对比各 IP 延迟选择最优节点。", len(resp.UniqueIPv4s), strings.Join(resp.UniqueIPv4s, " / "))
+		resp.Summary = fmt.Sprintf("检测到 %d 个不同解析 IP（%s），说明存在智能分流、多线负载或部分缓存/劫持差异。建议重点对比各解析 IP 的 ICMP 延迟选出最优入口。", len(resp.UniqueIPv4s), strings.Join(resp.UniqueIPv4s, " / "))
 	}
 	return resp
 }
 
 func resolveTargetWithCustomDNS(ctx context.Context, rawHost string, explicitPort int, dnsSpec string) DNSResult {
-	host, port := parseHostPortInput(rawHost, explicitPort)
+	host, port, portExplicit := parseHostPortInput(rawHost, explicitPort)
 	res := DNSResult{
 		InputHost:    host,
 		ResolvedHost: host,
@@ -420,7 +421,6 @@ func resolveTargetWithCustomDNS(ctx context.Context, rawHost string, explicitPor
 		return res
 	}
 
-	// Detect system Fake-IP for diagnostic context
 	sysCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	sysIPs, _ := net.DefaultResolver.LookupHost(sysCtx, host)
 	cancel()
@@ -432,7 +432,7 @@ func resolveTargetWithCustomDNS(ctx context.Context, rawHost string, explicitPor
 		}
 	}
 
-	item := resolveWithSpecifiedDNS(ctx, host, dnsSpec, explicitPort)
+	item := resolveWithSpecifiedDNS(ctx, host, dnsSpec, port, portExplicit)
 	res.DoHProvider = item.Label
 	res.DoHIPv4 = item.IPv4
 	res.DoHIPv6 = item.IPv6

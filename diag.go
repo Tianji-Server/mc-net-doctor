@@ -100,26 +100,29 @@ type MCSample struct {
 	TCPMs      float64 `json:"tcpMs"`
 	StatusMs   float64 `json:"statusMs"`
 	PingMs     float64 `json:"pingMs"`
+	StatusOK   bool    `json:"statusOK"`
+	PingOK     bool    `json:"pingOK"`
 	OK         bool    `json:"ok"`
 	ErrorKind  string  `json:"errorKind,omitempty"`
 	Error      string  `json:"error,omitempty"`
 }
 
 type MCStats struct {
-	Target       string        `json:"target"`
-	Rounds       int           `json:"rounds"`
-	Success      int           `json:"success"`
-	FailPct      float64       `json:"failPct"`
-	TCPAvgMs     float64       `json:"tcpAvgMs"`
-	StatusAvgMs  float64       `json:"statusAvgMs"`
-	PingMinMs    float64       `json:"pingMinMs"`
-	PingAvgMs    float64       `json:"pingAvgMs"`
-	PingMaxMs    float64       `json:"pingMaxMs"`
-	PingJitterMs float64       `json:"pingJitterMs"`
+	Target       string         `json:"target"`
+	Rounds       int            `json:"rounds"`
+	Success      int            `json:"success"`
+	StatusOnly   int            `json:"statusOnly"`
+	FailPct      float64        `json:"failPct"`
+	TCPAvgMs     float64        `json:"tcpAvgMs"`
+	StatusAvgMs  float64        `json:"statusAvgMs"`
+	PingMinMs    float64        `json:"pingMinMs"`
+	PingAvgMs    float64        `json:"pingAvgMs"`
+	PingMaxMs    float64        `json:"pingMaxMs"`
+	PingJitterMs float64        `json:"pingJitterMs"`
 	ErrorCounts  map[string]int `json:"errorCounts"`
-	TUNFakeTCP   bool          `json:"tunFakeTCP"`
-	ServerInfo   *MCServerInfo `json:"serverInfo,omitempty"`
-	Samples      []MCSample    `json:"samples"`
+	TUNFakeTCP   bool           `json:"tunFakeTCP"`
+	ServerInfo   *MCServerInfo  `json:"serverInfo,omitempty"`
+	Samples      []MCSample     `json:"samples"`
 }
 
 type PortProbeResult struct {
@@ -159,6 +162,7 @@ type DiagnoseResponse struct {
 	FRPPort           *PortProbeResult `json:"frpPort,omitempty"`
 	Trace             *TraceResult     `json:"trace,omitempty"`
 	BackhaulDeltaMs   *float64         `json:"backhaulDeltaMs,omitempty"`
+	BackhaulNote      string           `json:"backhaulNote,omitempty"`
 	OverallStatus     string           `json:"overallStatus"` // healthy, degraded, down
 	HealthScore       int              `json:"healthScore"`   // 0-100
 	Findings          []Finding        `json:"findings"`
@@ -193,8 +197,16 @@ var dohEndpoints = []struct {
 	{"DNSPod (doh.pub)", "https://doh.pub/resolve"},
 }
 
+var dohHTTPClient = &http.Client{
+	Timeout: 4500 * time.Millisecond,
+	Transport: &http.Transport{
+		MaxIdleConns:        16,
+		MaxIdleConnsPerHost: 4,
+		IdleConnTimeout:     30 * time.Second,
+	},
+}
+
 func queryDoH(ctx context.Context, name, qtype string) (*dohResponse, string, error) {
-	client := &http.Client{Timeout: 4 * time.Second}
 	var lastErr error
 	for _, ep := range dohEndpoints {
 		u := fmt.Sprintf("%s?name=%s&type=%s", ep.URL, url.QueryEscape(name), url.QueryEscape(qtype))
@@ -204,7 +216,7 @@ func queryDoH(ctx context.Context, name, qtype string) (*dohResponse, string, er
 			continue
 		}
 		req.Header.Set("Accept", "application/dns-json")
-		resp, err := client.Do(req)
+		resp, err := dohHTTPClient.Do(req)
 		if err != nil {
 			lastErr = err
 			continue
@@ -225,38 +237,54 @@ func queryDoH(ctx context.Context, name, qtype string) (*dohResponse, string, er
 	return nil, "", lastErr
 }
 
+var fakeIPNets = func() []*net.IPNet {
+	cidrs := []string{
+		"198.18.0.0/15", // Clash / Mihomo / sing-box IPv4 Fake-IP (RFC 2544)
+		"2001:2::/48",   // Clash / Mihomo IPv6 Fake-IP
+		"fc00::/7",      // sing-box default IPv6 Fake-IP / ULA
+	}
+	out := make([]*net.IPNet, 0, len(cidrs))
+	for _, c := range cidrs {
+		if _, n, err := net.ParseCIDR(c); err == nil {
+			out = append(out, n)
+		}
+	}
+	return out
+}()
+
 func isFakeIP(ipStr string) bool {
 	ip := net.ParseIP(ipStr)
 	if ip == nil {
 		return false
 	}
-	// Clash/Mihomo/sing-box Fake-IP ranges: 198.18.0.0/15, 2001:2::/48, fc00::/7
-	_, fakeV4, _ := net.ParseCIDR("198.18.0.0/15")
-	_, fakeV6, _ := net.ParseCIDR("2001:2::/48")
-	if fakeV4.Contains(ip) || fakeV6.Contains(ip) {
-		return true
+	for _, n := range fakeIPNets {
+		if n.Contains(ip) {
+			return true
+		}
 	}
 	return false
 }
 
-func parseHostPortInput(rawHost string, explicitPort int) (string, int) {
+func parseHostPortInput(rawHost string, explicitPort int) (host string, port int, portExplicit bool) {
 	h := strings.TrimSpace(rawHost)
 	h = strings.TrimPrefix(h, "http://")
 	h = strings.TrimPrefix(h, "https://")
 	h = strings.TrimSuffix(h, "/")
 
-	port := explicitPort
+	port = explicitPort
+	portExplicit = explicitPort > 0
 	if hostOnly, portStr, err := net.SplitHostPort(h); err == nil {
 		h = hostOnly
 		if p, err := strconv.Atoi(portStr); err == nil && p > 0 && p <= 65535 && explicitPort <= 0 {
 			port = p
+			portExplicit = true
 		}
 	}
-	return h, port
+	return h, port, portExplicit
 }
 
 func resolveTargetDNS(ctx context.Context, rawHost string, explicitPort int, preferDoH bool) DNSResult {
-	host, port := parseHostPortInput(rawHost, explicitPort)
+	host, port, portExplicit := parseHostPortInput(rawHost, explicitPort)
 	res := DNSResult{
 		InputHost:    host,
 		ResolvedHost: host,
@@ -289,9 +317,9 @@ func resolveTargetDNS(ctx context.Context, rawHost string, explicitPort int, pre
 		}
 	}
 
-	// 2. DoH SRV lookup for _minecraft._tcp.<host> (only if explicit port wasn't forced)
+	// 2. DoH SRV lookup for _minecraft._tcp.<host> (only if no port was explicitly given via input or host:port)
 	srvTarget := host
-	if explicitPort <= 0 {
+	if !portExplicit {
 		if dr, prov, err := queryDoH(ctx, "_minecraft._tcp."+host, "SRV"); err == nil && dr != nil {
 			res.DoHProvider = prov
 			for _, ans := range dr.Answer {
@@ -521,10 +549,16 @@ func classifyNetErr(err error) string {
 	}
 }
 
+var reMCColorCode = regexp.MustCompile(`§[0-9a-fk-orA-FK-OR]`)
+
+func stripMCFormatting(s string) string {
+	return strings.TrimSpace(reMCColorCode.ReplaceAllString(s, ""))
+}
+
 func extractMOTD(raw interface{}) string {
 	switch v := raw.(type) {
 	case string:
-		return strings.TrimSpace(v)
+		return stripMCFormatting(v)
 	case map[string]interface{}:
 		var sb strings.Builder
 		if t, ok := v["text"].(string); ok {
@@ -535,7 +569,7 @@ func extractMOTD(raw interface{}) string {
 				sb.WriteString(extractMOTD(item))
 			}
 		}
-		return strings.TrimSpace(sb.String())
+		return stripMCFormatting(sb.String())
 	default:
 		return ""
 	}
@@ -615,6 +649,7 @@ func singleMCSLPPing(ctx context.Context, connectIP, handshakeHost string, port 
 		return sample, nil
 	}
 	sample.StatusMs = round2(float64(time.Since(tStatus).Microseconds()) / 1000.0)
+	sample.StatusOK = true
 
 	var info *MCServerInfo
 	var parsed struct {
@@ -635,7 +670,7 @@ func singleMCSLPPing(ctx context.Context, connectIP, handshakeHost string, port 
 			fav = parsed.Favicon
 		}
 		info = &MCServerInfo{
-			VersionName: parsed.Version.Name,
+			VersionName: stripMCFormatting(parsed.Version.Name),
 			Protocol:    parsed.Version.Protocol,
 			Online:      parsed.Players.Online,
 			Max:         parsed.Players.Max,
@@ -651,28 +686,37 @@ func singleMCSLPPing(ctx context.Context, connectIP, handshakeHost string, port 
 
 	tPing := time.Now()
 	if _, err := conn.Write(pingBuf.Bytes()); err != nil {
-		sample.OK = true // status succeeded even if ping skipped
-		sample.PingMs = sample.StatusMs
+		sample.ErrorKind = classifyNetErr(err)
+		sample.Error = "Status 成功但发送 Ping(0x01) 失败: " + err.Error()
 		return sample, info
 	}
-	if _, err := readVarInt(br); err == nil {
-		if _, err := readVarInt(br); err == nil {
-			pong := make([]byte, 8)
-			if _, err := io.ReadFull(br, pong); err == nil {
-				sample.PingMs = round2(float64(time.Since(tPing).Microseconds()) / 1000.0)
-				sample.OK = true
-				return sample, info
-			}
-		}
+	if _, err := readVarInt(br); err != nil {
+		sample.ErrorKind = classifyNetErr(err)
+		sample.Error = "Status 成功但读取 Pong 长度失败: " + err.Error()
+		return sample, info
 	}
-
-	// Some proxies close immediately after status; fall back to statusMs
+	pongID, err := readVarInt(br)
+	if err != nil || pongID != 1 {
+		if err == nil {
+			err = fmt.Errorf("意外 Pong 包ID %d", pongID)
+		}
+		sample.ErrorKind = classifyNetErr(err)
+		sample.Error = "Status 成功但解析 Pong 失败: " + err.Error()
+		return sample, info
+	}
+	pong := make([]byte, 8)
+	if _, err := io.ReadFull(br, pong); err != nil {
+		sample.ErrorKind = classifyNetErr(err)
+		sample.Error = "Status 成功但读取 Pong 载荷失败: " + err.Error()
+		return sample, info
+	}
+	sample.PingMs = round2(float64(time.Since(tPing).Microseconds()) / 1000.0)
+	sample.PingOK = true
 	sample.OK = true
-	sample.PingMs = sample.StatusMs
 	return sample, info
 }
 
-func runMCSeries(ctx context.Context, connectIP, handshakeHost string, port int, rounds int, icmpAvg float64) MCStats {
+func runMCSeries(ctx context.Context, connectIP, handshakeHost string, port int, rounds int) MCStats {
 	if rounds <= 0 {
 		rounds = 6
 	}
@@ -699,12 +743,19 @@ func runMCSeries(ctx context.Context, connectIP, handshakeHost string, port int,
 		if s.TCPMs > 0 {
 			tcpVals = append(tcpVals, s.TCPMs)
 		}
+		if s.StatusOK {
+			statusVals = append(statusVals, s.StatusMs)
+		}
 		if s.OK {
 			stats.Success++
-			statusVals = append(statusVals, s.StatusMs)
 			pingVals = append(pingVals, s.PingMs)
-		} else if s.ErrorKind != "" {
-			stats.ErrorCounts[s.ErrorKind]++
+		} else {
+			if s.StatusOK && !s.PingOK {
+				stats.StatusOnly++
+			}
+			if s.ErrorKind != "" {
+				stats.ErrorCounts[s.ErrorKind]++
+			}
 		}
 		if i < rounds {
 			select {
@@ -725,9 +776,6 @@ func runMCSeries(ctx context.Context, connectIP, handshakeHost string, port int,
 	}
 	if len(pingVals) > 0 {
 		stats.PingMinMs, stats.PingAvgMs, stats.PingMaxMs, stats.PingJitterMs = calcStats(pingVals)
-	}
-	if len(tcpVals) > 0 && icmpAvg > 8 && stats.TCPAvgMs < 2.5 {
-		stats.TUNFakeTCP = true
 	}
 	return stats
 }
@@ -866,6 +914,14 @@ func buildFindings(resp *DiagnoseResponse) {
 	}
 
 	// 4. Evaluate MC End-to-End (Relay + FRP + Home Broadband + MC Server)
+	if resp.MC.StatusOnly > 0 {
+		findings = append(findings, Finding{
+			Level:  "warn",
+			Title:  fmt.Sprintf("MC Status 响应正常，但有 %d 轮在 Ping(0x01) 阶段断开", resp.MC.StatusOnly),
+			Detail: "服务端返回了 MOTD/版本信息，但紧接着发送 Ping 测速包时连接被关闭或超时。常见于部分反代/防火墙在 Status 后主动断连，或回源链路存在瞬时断流。",
+			Advice: "如未配置主动断连的反代，请重点检查 FRP 日志是否出现短暂连接重置。",
+		})
+	}
 	if resp.MC.Success == 0 {
 		resp.OverallStatus = "down"
 		errSummary := formatErrorCounts(resp.MC.ErrorCounts)
@@ -888,10 +944,15 @@ func buildFindings(resp *DiagnoseResponse) {
 		return
 	}
 
-	// Compute backhaul delta if both ICMP and MC succeeded
+	// Compute backhaul delta if both ICMP and MC succeeded (measured concurrently)
 	if resp.ICMP.Received > 0 && resp.MC.Success > 0 {
 		delta := round2(resp.MC.PingAvgMs - resp.ICMP.AvgMs)
 		resp.BackhaulDeltaMs = &delta
+		if resp.DNS.FakeIPDetected || resp.MC.TUNFakeTCP {
+			resp.BackhaulNote = "估算值（本机开启了代理 TUN，ICMP 与 TCP 可能走不同路径/队列，仅供参考）"
+		} else {
+			resp.BackhaulNote = "估算值（同期并发采样；注意运营商对 ICMP 与 TCP 可能应用不同 QoS 策略）"
+		}
 
 		if resp.MC.FailPct > 0 {
 			resp.OverallStatus = "degraded"
@@ -1019,14 +1080,19 @@ func runFullDiagnose(ctx context.Context, req DiagnoseRequest) DiagnoseResponse 
 
 	var wg sync.WaitGroup
 	var icmpStats PingStats
+	var mcStats MCStats
 	var frpRes *PortProbeResult
 	var traceRes *TraceResult
 
-	// Run ICMP, FRP port probe, and Traceroute concurrently
-	wg.Add(1)
+	// Run ICMP, MC SLP, FRP port probe, and Traceroute concurrently in the same time window
+	wg.Add(2)
 	go func() {
 		defer wg.Done()
 		icmpStats = runICMPSeries(ctx, realIP, req.PingCount)
+	}()
+	go func() {
+		defer wg.Done()
+		mcStats = runMCSeries(ctx, realIP, handshakeHost, port, req.MCRounds)
 	}()
 
 	if req.FRPPort > 0 {
@@ -1046,12 +1112,13 @@ func runFullDiagnose(ctx context.Context, req DiagnoseRequest) DiagnoseResponse 
 	}
 
 	wg.Wait()
+	if mcStats.TCPAvgMs > 0 && icmpStats.Received > 0 && icmpStats.AvgMs > 8 && mcStats.TCPAvgMs < 2.5 {
+		mcStats.TUNFakeTCP = true
+	}
 	resp.ICMP = icmpStats
+	resp.MC = mcStats
 	resp.FRPPort = frpRes
 	resp.Trace = traceRes
-
-	// Run MC SLP series after ICMP so we know icmpAvg for TUN-fake-TCP detection
-	resp.MC = runMCSeries(ctx, realIP, handshakeHost, port, req.MCRounds, resp.ICMP.AvgMs)
 
 	buildFindings(&resp)
 	resp.HealthScore = computeHealthScore(&resp)
@@ -1103,7 +1170,7 @@ func computeHealthScore(r *DiagnoseResponse) int {
 }
 
 func runSingleProbe(ctx context.Context, req ProbeRequest) ProbeResponse {
-	host, port := parseHostPortInput(req.Host, req.Port)
+	host, port, _ := parseHostPortInput(req.Host, req.Port)
 	ip := strings.TrimSpace(req.RealIP)
 	if ip == "" {
 		var dns DNSResult

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -61,8 +62,12 @@ func main() {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数解析失败: " + err.Error()})
 			return
 		}
-		if req.Host == "" {
+		if strings.TrimSpace(req.Host) == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请输入域名或 IP"})
+			return
+		}
+		if req.Port < 0 || req.Port > 65535 || req.FRPPort < 0 || req.FRPPort > 65535 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "端口号必须在 1~65535 之间"})
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
@@ -81,8 +86,12 @@ func main() {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数解析失败"})
 			return
 		}
-		if req.Host == "" && req.RealIP == "" {
+		if strings.TrimSpace(req.Host) == "" && strings.TrimSpace(req.RealIP) == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少目标地址"})
+			return
+		}
+		if req.Port < 0 || req.Port > 65535 || req.FRPPort < 0 || req.FRPPort > 65535 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "端口号必须在 1~65535 之间"})
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -108,8 +117,12 @@ func main() {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数解析失败"})
 			return
 		}
-		if req.Host == "" && req.RealIP == "" {
+		if strings.TrimSpace(req.Host) == "" && strings.TrimSpace(req.RealIP) == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少目标地址"})
+			return
+		}
+		if req.Port < 0 || req.Port > 65535 || req.FRPPort < 0 || req.FRPPort > 65535 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "端口号必须在 1~65535 之间"})
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
@@ -127,7 +140,7 @@ func main() {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数解析失败"})
 			return
 		}
-		if req.Host == "" {
+		if strings.TrimSpace(req.Host) == "" {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请输入测试域名"})
 			return
 		}

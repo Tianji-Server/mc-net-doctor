@@ -35,6 +35,7 @@
     --border-strong: #b9d4f7;
     --selected-bg: #eff6ff;
     --selected-border: #bfdbfe;
+    --nav-active-text: #0868f7;
 
     /* Semantic Tokens */
     --ok: #15803d;
@@ -97,6 +98,7 @@
     --border-strong: #354764;
     --selected-bg: #172744;
     --selected-border: #2b4a80;
+    --nav-active-text: #93c5fd;
 
     --ok: #34d399;
     --ok-bg: rgba(16, 185, 129, 0.14);
@@ -240,19 +242,23 @@
     color: var(--muted);
   }
   @media (hover: hover) and (pointer: fine) {
-    .nav-item:hover { background: var(--surface-soft); }
+    .nav-item:hover:not(.active) { background: var(--surface-soft); color: var(--text); }
+  }
+  .nav-item:focus:not(.active) {
+    background: var(--surface-soft);
+    color: var(--text);
   }
   .nav-item.active {
     background: var(--selected-bg);
     border-color: var(--selected-border);
-    color: var(--primary);
+    color: var(--nav-active-text);
     font-weight: 600;
   }
-  .nav-item.active .nav-icon { color: var(--primary); }
+  .nav-item.active .nav-icon { color: var(--nav-active-text); }
   .nav-item.active .nav-badge {
     background: var(--surface);
     border-color: var(--selected-border);
-    color: var(--primary);
+    color: var(--nav-active-text);
   }
 
   .rail-footer {
@@ -316,8 +322,8 @@
     .mobile-bar { display: flex; }
     .rail {
       transform: translateX(-100%);
-      transition: transform .2s ease;
     }
+    .rail.animated { transition: transform .2s ease; }
     .rail.open { transform: translateX(0); box-shadow: var(--shadow-md); }
     .rail-backdrop.open { display: block; }
     .main { margin-left: 0; }
@@ -414,12 +420,35 @@
   /* Controls & Inputs */
   .controls {
     display: grid;
-    grid-template-columns: 2fr 1fr 1fr auto;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
     gap: 12px;
     align-items: end;
   }
-  @media (max-width: 820px) { .controls { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 520px) { .controls { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .controls { grid-template-columns: minmax(0, 1fr); } }
+
+  .frp-controls {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+  .frp-controls .span-2 { grid-column: span 2; }
+  @media (max-width: 860px) {
+    .frp-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .frp-controls .span-2 { grid-column: span 2; }
+  }
+  @media (max-width: 560px) {
+    .frp-controls { grid-template-columns: minmax(0, 1fr); }
+    .frp-controls .span-2 { grid-column: span 1; }
+  }
+  .controls > *, .frp-controls > *, .grid-2 > *, .card { min-width: 0; }
+  .frp-inline-warn {
+    font-size: 12.5px;
+    color: var(--warn);
+    margin-top: 2px;
+    display: none;
+  }
 
   label.field {
     display: flex;
@@ -728,25 +757,26 @@
   .topo-card { margin-bottom: 0; display: flex; flex-direction: column; justify-content: center; }
   .topology {
     display: grid;
-    grid-template-columns: 1fr 1.15fr 1fr 1.15fr 1.15fr;
+    grid-template-columns: minmax(0, 1fr) minmax(110px, 1.05fr) minmax(0, 1.15fr) minmax(110px, 1.05fr) minmax(0, 1.15fr);
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 6px 0 2px;
   }
-  @media (max-width: 780px) { .topology { grid-template-columns: 1fr; gap: 12px; } }
+  @media (max-width: 820px) { .topology { grid-template-columns: 1fr; gap: 12px; } }
   .node {
     background: var(--surface-soft);
     border: 1px solid var(--border);
     border-radius: var(--r-surface);
-    padding: 14px 12px;
+    padding: 13px 10px;
     text-align: center;
+    min-width: 0;
   }
   .node .n-icon { margin-bottom: 6px; display: inline-flex; justify-content: center; align-items: center; }
   .node .n-title { font-weight: 600; font-size: var(--fs-md); color: var(--navy); }
-  .node .n-sub { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-xs); margin-top: 4px; word-break: break-all; }
+  .node .n-sub { color: var(--muted); font-family: var(--font-mono); font-size: 12.5px; margin-top: 4px; overflow-wrap: anywhere; word-break: normal; }
   .mc-fav { width: 34px; height: 34px; border-radius: 7px; image-rendering: pixelated; border: 1px solid var(--border-strong); }
 
-  .edge { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .edge { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
   .edge-track {
     width: 100%; height: 6px; border-radius: var(--r-pill);
     background: var(--border);
@@ -774,8 +804,8 @@
   }
   @keyframes flow { from { left: -40%; } to { left: 105%; } }
   @keyframes blink { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.25; } }
-  .edge-label { font-size: var(--fs-xs); font-family: var(--font-mono); font-weight: 600; color: var(--text); text-align: center; }
-  .edge-sub { font-size: var(--fs-xs); color: var(--muted); }
+  .edge-label { font-size: 12.5px; font-family: var(--font-mono); font-weight: 600; color: var(--text); text-align: center; line-height: 1.35; }
+  .edge-sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 
   /* KPI Grid */
   .kpi-grid {
@@ -1064,7 +1094,7 @@
       </div>
       <div>
         <div class="rail-title">MC Net Doctor</div>
-        <div class="rail-sub">QoS 诊断控制台 · v2.1</div>
+        <div class="rail-sub">QoS 诊断控制台 · v2.2</div>
       </div>
     </div>
 
@@ -1125,6 +1155,7 @@
         <span class="ns-sep"></span>
         <span>中转位置: <strong id="nrTarget">--</strong></span>
         <span id="nrHint" style="margin-left:auto;color:var(--primary);font-weight:500;"></span>
+        <a href="https://ip.skk.moe/" target="_blank" rel="noopener noreferrer" class="pill info" style="text-decoration:none;padding:3px 10px;font-size:13px;">ip.skk.moe ↗</a>
       </div>
 
       <!-- Target Control Card -->
@@ -1164,7 +1195,7 @@
           <input id="optCustomDNS" type="text" placeholder="IP 或 DoH URL，如 180.76.76.76" style="display:none;height:34px;width:240px;font-size:13.5px;" />
           <label><input id="optTrace" type="checkbox" checked /> 路由追踪</label>
           <label>监控间隔
-            <select id="optInterval">
+            <select id="optInterval" onchange="onIntervalChange()">
               <option value="1000">1.0 秒</option>
               <option value="1500" selected>1.5 秒</option>
               <option value="3000">3.0 秒</option>
@@ -1380,17 +1411,17 @@
       <div id="tab-qos" class="tab-panel">
         <div class="card">
           <div class="card-title">
-            <span>QoS 专项体检（PMTU 分片 + 单流/4并发对比 + 常用端口矩阵）</span>
+            <span>QoS &amp; MTU 辅助探测（PMTU 3次重试 + 8轮并发握手稳定性 + 端口可达性）</span>
             <button id="btnQoS" class="btn primary sm" onclick="runQoSLab()">运行专项检测</button>
           </div>
-          <p style="margin:0;color:var(--muted);font-size:var(--fs-md);max-width:74ch;">
-            专门排查家宽 + FRP 晚高峰隐性瓶颈：检测链路是否因 <strong>MTU 过大导致分片丢包</strong>、是否存在 <strong>并发排队 / tcpMux 队头阻塞</strong>，并扫描中转机端口矩阵确认 <code>443</code> 是否适合用作 FRP TLS 伪装端口。
+          <p style="margin:0;color:var(--muted);font-size:var(--fs-md);max-width:78ch;">
+            包含 <strong>3 次重试 PMTU 分片探测</strong>、<strong>8 串行 vs 8 并发短包握手稳定性对比</strong>以及<strong>中转常用端口公网可达性探测</strong>。注意：短包探测无法替代大流量带宽压测，如需实测晚高峰限速请使用页面底部的 <code>iperf3</code> 压测命令。
           </p>
         </div>
 
         <div class="grid-2">
           <div class="card">
-            <div class="card-title"><span>PMTU 最大不分片探测</span><span id="mtuBadge" class="card-sub">--</span></div>
+            <div class="card-title"><span>PMTU 最大不分片探测（每档最多 3 次重试）</span><span id="mtuBadge" class="card-sub">--</span></div>
             <div class="mtu-strip" id="mtuStrip">
               <div class="mtu-box"><div class="m-val">1500</div><div class="m-sub">待测</div></div>
               <div class="mtu-box"><div class="m-val">1480</div><div class="m-sub">待测</div></div>
@@ -1402,7 +1433,7 @@
           </div>
 
           <div class="card">
-            <div class="card-title"><span>单流串行 vs 4 并发流对比</span><span id="concMode" class="card-sub">--</span></div>
+            <div class="card-title"><span>连接并发稳定性对比（8 串行 vs 8 并发短包）</span><span id="concMode" class="card-sub">--</span></div>
             <div id="concBars" class="bar-compare">
               <div class="empty">点击「运行专项检测」开始对比</div>
             </div>
@@ -1412,12 +1443,20 @@
 
         <div class="card">
           <div class="card-title">
-            <span>中转机常用端口可达性矩阵</span>
+            <span>中转机常用端口公网可达性矩阵</span>
             <span id="port443Tip" class="card-sub"></span>
           </div>
           <div id="portGrid" class="port-grid">
             <div class="empty" style="grid-column:1/-1;">点击「运行专项检测」扫描端口状态</div>
           </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>真实带宽限速 / 单流 QoS 压测命令（推荐在家宽宿主机执行）</span>
+            <button class="btn sm" onclick="copyCode('codeIperf')">复制 iperf3 命令</button>
+          </div>
+          <pre id="codeIperf" class="code-box" style="margin-bottom:0;border-radius:var(--r-control);border-top:1px solid var(--border);"></pre>
         </div>
       </div>
 
@@ -1425,26 +1464,37 @@
       <div id="tab-frp" class="tab-panel">
         <div class="card">
           <div class="card-title">FRP 抗晚高峰 QoS 推荐配置生成器（v0.52+ TOML）</div>
-          <div class="controls" style="grid-template-columns: repeat(5, 1fr);">
-            <label class="field">抗 QoS 策略
+          <div class="frp-controls">
+            <label class="field span-2">抗 QoS 策略
               <select id="frpMode" onchange="renderFRPConfig()">
-                <option value="tls443">TCP 443 + 标准 TLS（推荐）</option>
-                <option value="wss443">WSS 443 伪装（抗重度 QoS）</option>
+                <option value="tls443">TCP 443 + 标准 TLS（免反代，推荐）</option>
+                <option value="ws443">原生 WS 443 + 内层 TLS（免反代）</option>
+                <option value="wss443">标准 WSS 443（需域名 + Caddy 前置反代）</option>
               </select>
             </label>
             <label class="field">中转机 IP / 域名
               <input id="cfgServerAddr" type="text" value="59.110.156.10" oninput="renderFRPConfig()" />
+              <span id="cfgAddrWarn" class="frp-inline-warn">WSS 模式需填有效域名（已临时占位为 frp.你的域名.com）</span>
             </label>
-            <label class="field">FRP 控制端口
-              <input id="cfgBindPort" type="number" value="443" oninput="renderFRPConfig()" />
+            <label class="field">FRP 对外端口
+              <input id="cfgBindPort" type="number" value="443" min="1" max="65535" oninput="renderFRPConfig()" />
             </label>
             <label class="field">MC 端口
-              <input id="cfgMcPort" type="number" value="25565" oninput="renderFRPConfig()" />
+              <input id="cfgMcPort" type="number" value="25565" min="1" max="65535" oninput="renderFRPConfig()" />
             </label>
             <label class="field">认证 Token
               <input id="cfgToken" type="text" value="ChangeMe_StrongToken_2026" oninput="renderFRPConfig()" />
             </label>
           </div>
+          <div id="frpModeHint" class="finding info" style="margin-top:12px;margin-bottom:0;"></div>
+        </div>
+
+        <div id="caddyBlock" style="display:none;">
+          <div class="code-head">
+            <span>Caddyfile（阿里云侧前置 HTTPS/WSS 终结反代，必填已解析到阿里云的域名）</span>
+            <button class="btn sm" onclick="copyCode('codeCaddy')">复制 Caddyfile</button>
+          </div>
+          <pre id="codeCaddy" class="code-box"></pre>
         </div>
 
         <div class="grid-2">
@@ -1538,8 +1588,35 @@ function toggleTheme() {
 function toggleRail(force) {
   const r = $('rail'), b = $('railBackdrop');
   const open = typeof force === 'boolean' ? force : !r.classList.contains('open');
+  r.classList.add('animated');
   r.classList.toggle('open', open);
   b.classList.toggle('open', open);
+}
+
+function stripMcCodes(s) {
+  return String(s || '').replace(/§[0-9a-fk-or]/gi, '').trim();
+}
+
+async function copyTextSafe(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 function showToast(msg) {
@@ -1597,9 +1674,11 @@ async function loadNetInfo(targetIP = '') {
     const res = await fetch(u);
     const d = await res.json();
     if (d.client && d.client.ip) {
-      const loc = [d.client.region, d.client.city, d.client.isp].filter(Boolean).join(' ');
-      $('nrClient').textContent = `${d.client.ip} (${loc})`;
-      $('railClientIP').textContent = d.client.ip;
+      const loc = [d.client.region, d.client.city, d.client.ispFamily || d.client.isp].filter(Boolean).join(' ');
+      const proxyTag = d.clientSuspectedProxy ? ' <span class="pill warn" style="padding:1px 8px;font-size:12px;">疑似代理出口</span>' : '';
+      $('nrClient').innerHTML = `${escapeHtml(d.client.ip)} (${escapeHtml(loc)})${proxyTag}`;
+      $('nrClient').title = d.client.source ? `数据源: ${d.client.source}` : '';
+      $('railClientIP').textContent = d.client.ip + (d.clientSuspectedProxy ? ' (代理)' : '');
     } else {
       $('nrClient').textContent = '本地出口（归属地受限）';
       $('railClientIP').textContent = '本机直连';
@@ -1610,9 +1689,10 @@ async function loadNetInfo(targetIP = '') {
     $('nrV6').innerHTML = v6Html;
     $('railClientV6').innerHTML = 'IPv6: ' + (d.clientIPv6 ? '<span class="c-ok">支持</span>' : '不支持');
     if (d.target && d.target.ip) {
-      $('nrTarget').textContent = `${d.target.ip} (${[d.target.region, d.target.city, d.target.isp].filter(Boolean).join(' ')})`;
+      $('nrTarget').textContent = `${d.target.ip} (${[d.target.region, d.target.city, d.target.ispFamily || d.target.isp].filter(Boolean).join(' ')})`;
     }
     $('nrHint').textContent = d.crossISPHint || '';
+    $('nrHint').style.color = (d.clientSuspectedProxy || d.crossISP || d.crossRegion) ? 'var(--warn)' : 'var(--ok)';
   } catch {
     $('nrClient').textContent = '离线模式';
     $('nrV6').textContent = '未知';
@@ -1658,6 +1738,7 @@ async function runDiagnose() {
     if (data.dns.resolvedIP) {
       $('cfgServerAddr').value = data.dns.resolvedIP;
       $('cfgMcPort').value = data.dns.resolvedPort || 25565;
+      renderIperfCommand(data.dns.resolvedIP);
       loadNetInfo(data.dns.resolvedIP);
     }
   } catch (e) {
@@ -1684,46 +1765,55 @@ function updateGauge(score, status) {
   $('scoreLbl').textContent = lbl;
 }
 
-function renderDiagnose(d) {
-  $('metaTime').textContent = d.timestamp;
-  updateGauge(d.healthScore ?? 0, d.overallStatus);
+const DEFAULT_MC_ICON = `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="1.9"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>`;
 
+function restoreOverallBadgeFromDiag(d) {
+  if (!d) { setBadge($('overallBadge'), 'info', '已停止监控'); return; }
   if (d.overallStatus === 'healthy') setBadge($('overallBadge'), 'ok', `链路健康 · ${d.healthScore}分`);
   else if (d.overallStatus === 'degraded') setBadge($('overallBadge'), 'warn', `拥塞 / QoS · ${d.healthScore}分`);
   else setBadge($('overallBadge'), 'error', `服务不可达 · ${d.healthScore}分`);
+}
+
+function renderDiagnose(d) {
+  $('metaTime').textContent = d.timestamp;
+  updateGauge(d.healthScore ?? 0, d.overallStatus);
+  restoreOverallBadgeFromDiag(d);
 
   $('nodeClient').textContent = d.dns.fakeIPDetected ? '本机 (TUN / Fake-IP)' : '本机直连';
   $('nodeRelay').textContent = d.dns.resolvedIP || '解析失败';
 
   if (d.mc.serverInfo) {
-    $('nodeMC').textContent = `${d.mc.serverInfo.versionName} (${d.mc.serverInfo.online}/${d.mc.serverInfo.max})`;
-    $('motdPreview').textContent = d.mc.serverInfo.motd ? `MOTD: ${d.mc.serverInfo.motd.replace(/§[0-9a-fk-or]/gi, '')}` : '';
-    if (d.mc.serverInfo.favicon) {
-      $('mcNodeIcon').innerHTML = `<img class="mc-fav" src="${d.mc.serverInfo.favicon}" alt="MC" />`;
-    }
+    const verClean = stripMcCodes(d.mc.serverInfo.versionName);
+    const motdClean = stripMcCodes(d.mc.serverInfo.motd);
+    $('nodeMC').textContent = `${verClean} (${d.mc.serverInfo.online}/${d.mc.serverInfo.max})`;
+    $('motdPreview').textContent = motdClean ? `MOTD: ${motdClean}` : '';
+    $('mcNodeIcon').innerHTML = d.mc.serverInfo.favicon
+      ? `<img class="mc-fav" src="${d.mc.serverInfo.favicon}" alt="MC" />`
+      : DEFAULT_MC_ICON;
   } else {
     $('nodeMC').textContent = `:${d.dns.resolvedPort} (${d.mc.success > 0 ? '在线' : '无响应'})`;
     $('motdPreview').textContent = '';
+    $('mcNodeIcon').innerHTML = DEFAULT_MC_ICON;
   }
 
   const icmp = d.icmp;
   if (icmp.received === 0) {
-    $('edge1Label').textContent = 'ICMP 无响应';
+    $('edge1Label').innerHTML = 'ICMP 无响应';
     $('edge1Line').className = 'edge-track warn';
   } else {
-    $('edge1Label').textContent = `${icmp.avgMs}ms · 丢包 ${icmp.lossPct}%`;
+    $('edge1Label').innerHTML = `${icmp.avgMs}ms<br>丢包 ${icmp.lossPct}%`;
     $('edge1Line').className = 'edge-track ' + (icmp.lossPct >= 10 || icmp.avgMs >= 150 ? 'error' : (icmp.lossPct > 2 || icmp.avgMs >= 80 ? 'warn' : 'ok'));
   }
 
   if (d.mc.success === 0) {
-    $('edge2Label').textContent = `MC 全部失败 (${d.mc.rounds}/${d.mc.rounds})`;
+    $('edge2Label').innerHTML = `MC 全部失败<br>(${d.mc.rounds}/${d.mc.rounds})`;
     $('edge2Line').className = 'edge-track error';
   } else if (d.backhaulDeltaMs !== undefined && d.backhaulDeltaMs !== null) {
     const delta = Math.max(0, d.backhaulDeltaMs);
-    $('edge2Label').textContent = `约 +${delta.toFixed(1)}ms · 失败 ${d.mc.failPct}%`;
+    $('edge2Label').innerHTML = `约 +${delta.toFixed(1)}ms<br>失败 ${d.mc.failPct}%`;
     $('edge2Line').className = 'edge-track ' + (d.mc.failPct > 0 ? 'error' : (delta > 80 || d.mc.pingJitterMs > 30 ? 'warn' : 'ok'));
   } else {
-    $('edge2Label').textContent = `E2E ${d.mc.pingAvgMs}ms · 失败 ${d.mc.failPct}%`;
+    $('edge2Label').innerHTML = `E2E ${d.mc.pingAvgMs}ms<br>失败 ${d.mc.failPct}%`;
     $('edge2Line').className = 'edge-track ' + (d.mc.failPct > 0 ? 'error' : 'ok');
   }
 
@@ -1762,7 +1852,8 @@ function renderDiagnose(d) {
     const val = Math.max(0, d.backhaulDeltaMs).toFixed(1);
     kDelta.textContent = '+' + val + ' ms';
     kDelta.className = 'k-val ' + (d.backhaulDeltaMs > 80 ? 'c-warn' : 'c-info');
-    $('kpiDeltaSub').textContent = `E2E(${d.mc.pingAvgMs}) − ICMP(${icmp.avgMs})`;
+    $('kpiDeltaSub').textContent = `同期估算 E2E(${d.mc.pingAvgMs})−ICMP(${icmp.avgMs})${d.mc.tunFakeTCP ? ' · TUN下仅供参考' : ''}`;
+    $('kpiDeltaSub').title = d.backhaulNote || '';
   } else {
     kDelta.textContent = 'N/A';
     kDelta.className = 'k-val';
@@ -1771,7 +1862,7 @@ function renderDiagnose(d) {
 
   // KPI 4
   if (d.mc.serverInfo) {
-    $('kpiInfo').textContent = `${d.mc.serverInfo.versionName} (${d.mc.serverInfo.online}/${d.mc.serverInfo.max})`;
+    $('kpiInfo').textContent = `${stripMcCodes(d.mc.serverInfo.versionName)} (${d.mc.serverInfo.online}/${d.mc.serverInfo.max})`;
   } else {
     $('kpiInfo').textContent = d.dns.resolvedIP ? `${d.dns.resolvedIP}:${d.dns.resolvedPort}` : '解析失败';
   }
@@ -1799,18 +1890,24 @@ function renderDiagnose(d) {
   });
 
   // MC Table
+  $('mcErrBadge').textContent = `成功 ${d.mc.success}/${d.mc.rounds}${d.mc.statusOnly > 0 ? ` · Status通/Ping断 ${d.mc.statusOnly}` : ''}`;
   const tb = $('mcTableBody');
   tb.innerHTML = '';
   (d.mc.samples || []).forEach(s => {
     const tr = document.createElement('tr');
-    const st = s.ok
-      ? `<span class="c-ok" style="font-weight:600;">OK</span>`
-      : `<span class="c-err" style="font-weight:600;">${escapeHtml(s.errorKind || 'ERR')}</span>`;
+    let st;
+    if (s.ok) {
+      st = `<span class="c-ok" style="font-weight:600;">OK</span>`;
+    } else if (s.statusOK && !s.pingOK) {
+      st = `<span class="c-warn" style="font-weight:600;">Status通/Ping断(${escapeHtml(s.errorKind || 'err')})</span>`;
+    } else {
+      st = `<span class="c-err" style="font-weight:600;">${escapeHtml(s.errorKind || 'ERR')}</span>`;
+    }
     tr.innerHTML = `
       <td>#${s.round}</td>
       <td>${s.tcpMs} ms</td>
-      <td>${s.ok ? s.statusMs + ' ms' : '-'}</td>
-      <td>${s.ok ? s.pingMs + ' ms' : '-'}</td>
+      <td>${s.statusOK ? s.statusMs + ' ms' : '-'}</td>
+      <td>${s.pingOK ? s.pingMs + ' ms' : '-'}</td>
       <td title="${escapeHtml(s.error || '')}">${st}</td>
     `;
     tb.appendChild(tr);
@@ -1862,19 +1959,30 @@ function toggleLive() {
   else startLive();
 }
 
+function onIntervalChange() {
+  if (liveActive) {
+    stopLive(true);
+    startLive();
+  }
+}
+
 function startLive() {
   const inp = getInputs();
   if (!inp.host) { showToast('请输入域名或 IP'); return; }
+  // Ensure Overview tab is visible so the user sees live chart updates
+  if (!$('tab-overview').classList.contains('active')) {
+    switchTab('overview', document.querySelector('.nav-item[data-tab="overview"]'));
+  }
   liveActive = true;
   chartPoints = [];
   const btn = $('btnLive');
   btn.className = 'btn live-on';
   btn.textContent = '停止监控';
-  $('statusText').textContent = `实时监控中（每 ${(inp.intervalMs/1000).toFixed(1)}s 采样）...`;
+  $('statusText').textContent = `实时监控中（已开启新时序，每 ${(inp.intervalMs/1000).toFixed(1)}s 采样）...`;
   setBadge($('overallBadge'), 'info', '实时监控中');
 
-  let ipCache = (lastDiag && lastDiag.dns.inputHost === inp.host) ? lastDiag.dns.resolvedIP : '';
-  let portCache = inp.port || (lastDiag && lastDiag.dns.inputHost === inp.host ? lastDiag.dns.resolvedPort : 0);
+  let ipCache = '';
+  let portCache = inp.port || 0;
 
   const tick = async () => {
     if (!liveActive || liveInFlight) return;
@@ -1889,6 +1997,7 @@ function startLive() {
         })
       });
       const p = await res.json();
+      if (!res.ok) throw new Error(p.error || '探测失败');
       if (p.realIP) ipCache = p.realIP;
       if (p.port) portCache = p.port;
 
@@ -1924,14 +2033,17 @@ function startLive() {
   liveTimer = setInterval(tick, inp.intervalMs);
 }
 
-function stopLive() {
+function stopLive(silent = false) {
   liveActive = false;
   if (liveTimer) clearInterval(liveTimer);
   liveTimer = null;
   const btn = $('btnLive');
   btn.className = 'btn';
   btn.textContent = '实时监控';
-  $('statusText').textContent = '实时监控已停止';
+  if (!silent) {
+    $('statusText').textContent = '实时监控已停止';
+    restoreOverallBadgeFromDiag(lastDiag);
+  }
 }
 
 function percentile(arr, p) {
@@ -2218,7 +2330,7 @@ async function runDNSBench() {
 
 function useIPForDiagnose(ip, port) {
   $('hostInput').value = ip;
-  if (port && port !== 25565) $('portInput').value = port;
+  $('portInput').value = (port && port !== 25565) ? port : '';
   switchTab('overview', document.querySelector('.nav-item[data-tab="overview"]'));
   runDiagnose();
 }
@@ -2247,48 +2359,63 @@ async function runQoSLab() {
     const d = await res.json();
     if (!res.ok || d.error) throw new Error(d.error || '探测失败');
 
-    $('mtuBadge').textContent = d.mtu.maxMTU ? `最大不分片 MTU: ${d.mtu.maxMTU}` : '不可测';
+    $('mtuBadge').textContent = d.mtu.icmpBlocked
+      ? '目标禁 Ping / 无法测'
+      : (d.mtu.maxMTU ? `最大不分片 MTU: ${d.mtu.maxMTU}` : '不可测');
     const ms = $('mtuStrip');
     ms.innerHTML = '';
-    (d.mtu.samples || []).forEach(s => {
-      const div = document.createElement('div');
-      div.className = 'mtu-box ' + (s.ok ? 'ok' : 'fail');
-      div.innerHTML = `
-        <div class="m-val ${s.ok ? 'c-ok' : 'c-err'}">${s.mtu}</div>
-        <div class="m-sub">${s.ok ? s.rttMs + ' ms' : '分片/丢包'}</div>
-      `;
-      ms.appendChild(div);
-    });
+    if (d.mtu.icmpBlocked || !d.mtu.samples?.length) {
+      ms.innerHTML = '<div class="empty" style="grid-column:1/-1;">基础小包 ICMP 无响应，无法执行 PMTU 分片测试</div>';
+    } else {
+      d.mtu.samples.forEach(s => {
+        const div = document.createElement('div');
+        div.className = 'mtu-box ' + (s.ok ? 'ok' : 'fail');
+        const subText = s.ok
+          ? `${s.rttMs} ms`
+          : (s.status === 'frag_needed' ? '需分片(DF)' : `超时(0/${s.sent || 3})`);
+        div.innerHTML = `
+          <div class="m-val ${s.ok ? 'c-ok' : 'c-err'}">${s.mtu}</div>
+          <div class="m-sub">${subText}</div>
+        `;
+        ms.appendChild(div);
+      });
+    }
     $('mtuAdvice').style.display = 'block';
-    $('mtuAdvice').className = 'finding ' + (d.mtu.maxMTU >= 1480 ? 'ok' : (d.mtu.maxMTU > 0 ? 'warn' : 'info'));
+    $('mtuAdvice').className = 'finding ' + (d.mtu.icmpBlocked ? 'warn' : (d.mtu.maxMTU >= 1480 ? 'ok' : (d.mtu.maxMTU > 0 ? 'warn' : 'info')));
     $('mtuAdvice').innerHTML = `<div class="f-detail">${escapeHtml(d.mtu.advice)}</div>`;
 
-    $('concMode').textContent = d.concurrency.mode === 'mc-slp' ? 'MC-SLP 全链路对比' : 'TCP 握手对比';
+    $('concMode').textContent = d.concurrency.mode === 'mc-slp'
+      ? 'MC-SLP 短包端到端对比'
+      : (d.concurrency.tunFakeTCP ? '退化 TCP（TUN 假握手失真）' : '退化纯 TCP（仅中转机，非 FRP）');
     const sAvg = d.concurrency.serial.avgMs || 0;
     const pAvg = d.concurrency.parallel.avgMs || 0;
     const pMax = d.concurrency.parallel.maxMs || 0;
+    const sAtt = d.concurrency.serial.attempts || 8;
+    const pAtt = d.concurrency.parallel.attempts || 8;
     const maxRef = Math.max(50, sAvg, pAvg, pMax);
     $('concBars').innerHTML = `
       <div class="bar-row">
-        <div class="bar-meta"><span>串行单流（4次）</span><span>成功 ${d.concurrency.serial.success}/4 · 均值 ${sAvg}ms · 峰值 ${d.concurrency.serial.maxMs}ms</span></div>
+        <div class="bar-meta"><span>串行单流（${sAtt}次）</span><span>成功 ${d.concurrency.serial.success}/${sAtt} · 均值 ${sAvg}ms · 峰值 ${d.concurrency.serial.maxMs}ms</span></div>
         <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, (sAvg/maxRef)*100)}%;background:var(--primary);"></div></div>
       </div>
       <div class="bar-row">
-        <div class="bar-meta"><span>4 并发流均值</span><span>成功 ${d.concurrency.parallel.success}/4 · 均值 ${pAvg}ms · 峰值 ${pMax}ms</span></div>
+        <div class="bar-meta"><span>并发流均值（${pAtt}次 / 每波4并发）</span><span>成功 ${d.concurrency.parallel.success}/${pAtt} · 均值 ${pAvg}ms · 峰值 ${pMax}ms</span></div>
         <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, (pAvg/maxRef)*100)}%;background:var(--ok);"></div></div>
       </div>
       <div class="bar-row">
-        <div class="bar-meta"><span>4 并发长尾峰值 (Max)</span><span>抖动 ${d.concurrency.parallel.jitterMs}ms</span></div>
-        <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, (pMax/maxRef)*100)}%;background:${pMax > sAvg * 1.8 && pMax > 80 ? 'var(--warn)' : '#6366f1'};"></div></div>
+        <div class="bar-meta"><span>并发长尾峰值 (Max)</span><span>抖动 ${d.concurrency.parallel.jitterMs}ms</span></div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, (pMax/maxRef)*100)}%;background:${pMax > sAvg * 2.0 && pMax > 100 ? 'var(--warn)' : '#6366f1'};"></div></div>
       </div>
     `;
     $('concAdvice').style.display = 'block';
-    $('concAdvice').className = 'finding ' + (d.concurrency.parallel.success < d.concurrency.serial.success ? 'error' : 'info');
-    $('concAdvice').innerHTML = `<div class="f-detail">${escapeHtml(d.concurrency.conclusion)}</div>`;
+    $('concAdvice').className = 'finding ' + (d.concurrency.mode === 'tcp' || d.concurrency.parallel.success < d.concurrency.serial.success ? 'warn' : 'info');
+    $('concAdvice').innerHTML = `
+      <div class="f-detail">${escapeHtml(d.concurrency.conclusion)}</div>
+      ${d.concurrency.limitation ? `<div class="f-advice">${escapeHtml(d.concurrency.limitation)}</div>` : ''}
+    `;
 
-    $('port443Tip').textContent = d.port443Free
-      ? '443 端口空闲 → 推荐用于 FRP TLS 伪装'
-      : '443 端口已有响应（若无 Web 服务可复用或改 8443）';
+    $('port443Tip').textContent = d.port443Note || '';
+    renderIperfCommand(d.realIP || inp.host);
     const pg = $('portGrid');
     pg.innerHTML = '';
     (d.ports || []).forEach(it => {
@@ -2300,7 +2427,7 @@ async function runQoSLab() {
           <div class="pt-lbl">${escapeHtml(it.label)}${it.note ? ' · ' + escapeHtml(it.note) : ''}</div>
         </div>
         <span class="pill ${it.ok ? 'ok' : 'error'}" style="padding:3px 10px;">
-          ${it.ok ? it.latencyMs + 'ms' : '关闭/超时'}
+          ${it.ok ? it.latencyMs + 'ms' : '不可达'}
         </span>
       `;
       pg.appendChild(div);
@@ -2314,6 +2441,20 @@ async function runQoSLab() {
   }
 }
 
+function renderIperfCommand(ip) {
+  const target = (ip || '你的阿里云IP').trim();
+  const el = $('codeIperf');
+  if (!el) return;
+  el.textContent = `# 1) 在阿里云中转机启动 iperf3 服务端（确保安全组临时放行 5201/tcp）
+iperf3 -s -p 5201
+
+# 2) 晚高峰在「家宽宿主机」测单线程 TCP 上行（持续 15 秒）
+iperf3 -c ${target} -p 5201 -t 15
+
+# 3) 紧接着测 4 线程并发 TCP 上行对比（若单线程远低于 4 线程总和，即实锤运营商单流 QoS）
+iperf3 -c ${target} -p 5201 -t 15 -P 4`;
+}
+
 // --- TAB 3: FRP Config Studio ---
 function renderFRPConfig() {
   const mode = $('frpMode').value;
@@ -2321,9 +2462,104 @@ function renderFRPConfig() {
   const bindPort = parseInt($('cfgBindPort').value, 10) || 443;
   const mcPort = parseInt($('cfgMcPort').value, 10) || 25565;
   const token = $('cfgToken').value.trim() || 'ChangeMe_StrongToken';
-  const isWss = mode === 'wss443';
 
-  $('codeFrps').textContent = `# 阿里云轻量侧 frps.toml (FRP v0.52+)
+  const hint = $('frpModeHint');
+  const caddyBox = $('caddyBlock');
+  const addrWarn = $('cfgAddrWarn');
+
+  if (mode === 'wss443') {
+    const isRawIP = /^(\d{1,3}\.){3}\d{1,3}$/.test(addr) || addr.includes(':');
+    const domain = isRawIP ? 'frp.你的域名.com' : addr;
+    if (addrWarn) addrWarn.style.display = isRawIP ? 'block' : 'none';
+    caddyBox.style.display = 'block';
+    hint.className = 'finding warn';
+    hint.innerHTML = `<div class="f-detail"><strong>重要说明：</strong>frps 本身不在 <code>bindPort</code> 上直接终结外层 WSS 的 HTTPS 证书，必须由 <strong>Caddy / Nginx</strong> 在 443 终结 TLS 后反代 <code>/~!frp</code> 到本机 <code>127.0.0.1:7000</code>，且 <code>serverAddr</code> 必须使用已解析到阿里云的有效域名。</div>`;
+
+    $('codeCaddy').textContent = `# 阿里云轻量侧 /etc/caddy/Caddyfile（Caddy 会自动申请并续期 HTTPS 证书）
+${domain}:${bindPort} {
+    handle /~!frp {
+        reverse_proxy 127.0.0.1:7000
+    }
+    respond "OK" 200
+}
+`;
+    $('codeFrps').textContent = `# 阿里云轻量侧 frps.toml（仅监听本机回环，由 Caddy 反代 WSS 流量进来）
+bindAddr = "127.0.0.1"
+bindPort = 7000
+auth.method = "token"
+auth.token = "${token}"
+
+# 外层 TLS 已由 Caddy 终结；关闭 tcpMux 避免单流队头阻塞
+transport.tcpMux = false
+transport.tls.force = false
+`;
+    $('codeFrpc').textContent = `# 家宽 MC 宿主机侧 frpc.toml (FRP v0.52+)
+serverAddr = "${domain}"
+serverPort = ${bindPort}
+auth.method = "token"
+auth.token = "${token}"
+
+transport.tcpMux = false
+transport.protocol = "wss"
+transport.poolCount = 6
+transport.heartbeatInterval = 15
+transport.heartbeatTimeout = 45
+# 外层 WSS 已走 Caddy TLS，关闭内层重复 TLS 降低开销
+transport.tls.enable = false
+
+[[proxies]]
+name = "mc-server"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = ${mcPort}
+remotePort = ${mcPort}
+transport.useCompression = false
+transport.useEncryption = false
+`;
+  } else if (mode === 'ws443') {
+    if (addrWarn) addrWarn.style.display = 'none';
+    caddyBox.style.display = 'none';
+    hint.className = 'finding info';
+    hint.innerHTML = `<div class="f-detail"><strong>原生 WebSocket 模式：</strong>frps 原生支持在 <code>bindPort</code> 上直接接收 <code>websocket</code>，无需域名证书或 Nginx/Caddy，内层走 FRP TLS 加密，直接可用。</div>`;
+
+    $('codeFrps').textContent = `# 阿里云轻量侧 frps.toml (FRP v0.52+ 原生 WebSocket)
+bindPort = ${bindPort}
+auth.method = "token"
+auth.token = "${token}"
+
+transport.tcpMux = false
+transport.tls.force = true
+`;
+    $('codeFrpc').textContent = `# 家宽 MC 宿主机侧 frpc.toml (FRP v0.52+)
+serverAddr = "${addr}"
+serverPort = ${bindPort}
+auth.method = "token"
+auth.token = "${token}"
+
+transport.tcpMux = false
+transport.protocol = "websocket"
+transport.poolCount = 6
+transport.heartbeatInterval = 15
+transport.heartbeatTimeout = 45
+transport.tls.enable = true
+transport.tls.disableCustomTLSFirstByte = true
+
+[[proxies]]
+name = "mc-server"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = ${mcPort}
+remotePort = ${mcPort}
+transport.useCompression = false
+transport.useEncryption = false
+`;
+  } else {
+    if (addrWarn) addrWarn.style.display = 'none';
+    caddyBox.style.display = 'none';
+    hint.className = 'finding ok';
+    hint.innerHTML = `<div class="f-detail"><strong>最简推荐方案：</strong>直接利用 443 端口 + 标准 TLS 握手（<code>disableCustomTLSFirstByte = true</code> 去除 FRP 特征首字节），零额外反代组件、延迟最低，部署前请先在阿里云安全组放行 ${bindPort}/tcp 并确认 443 未被 Nginx 等占用。</div>`;
+
+    $('codeFrps').textContent = `# 阿里云轻量侧 frps.toml (FRP v0.52+)
 bindPort = ${bindPort}
 auth.method = "token"
 auth.token = "${token}"
@@ -2332,15 +2568,14 @@ auth.token = "${token}"
 transport.tcpMux = false
 transport.tls.force = true
 `;
-
-  $('codeFrpc').textContent = `# 家宽 MC 宿主机侧 frpc.toml (FRP v0.52+)
+    $('codeFrpc').textContent = `# 家宽 MC 宿主机侧 frpc.toml (FRP v0.52+)
 serverAddr = "${addr}"
 serverPort = ${bindPort}
 auth.method = "token"
 auth.token = "${token}"
 
 transport.tcpMux = false
-${isWss ? 'transport.protocol = "wss"' : 'transport.protocol = "tcp"'}
+transport.protocol = "tcp"
 transport.poolCount = 6
 transport.heartbeatInterval = 15
 transport.heartbeatTimeout = 45
@@ -2357,15 +2592,12 @@ remotePort = ${mcPort}
 transport.useCompression = false
 transport.useEncryption = false
 `;
+  }
 }
 
 async function copyCode(id) {
-  try {
-    await navigator.clipboard.writeText($(id).textContent);
-    showToast('已复制到剪贴板');
-  } catch {
-    showToast('复制失败，请手动选中复制');
-  }
+  const ok = await copyTextSafe($(id).textContent);
+  showToast(ok ? '已复制到剪贴板' : '复制失败，请手动选中复制');
 }
 
 // --- TAB 4: History ---
@@ -2388,6 +2620,11 @@ function renderHistory() {
     tb.innerHTML = '<tr><td colspan="8" class="empty">暂无历史记录，运行一次「一键全面体检」后自动保存</td></tr>';
     return;
   }
+  const stMap = {
+    healthy: '<span class="pill ok" style="padding:2px 9px;font-size:12.5px;">健康</span>',
+    degraded: '<span class="pill warn" style="padding:2px 9px;font-size:12.5px;">波动/QoS</span>',
+    down: '<span class="pill error" style="padding:2px 9px;font-size:12.5px;">不可达</span>'
+  };
   tb.innerHTML = '';
   list.forEach((d, idx) => {
     const tr = document.createElement('tr');
@@ -2401,8 +2638,11 @@ function renderHistory() {
       <td>${d.icmp.received > 0 ? d.icmp.avgMs + 'ms (' + d.icmp.lossPct + '%)' : '无响应'}</td>
       <td>${d.mc.success > 0 ? d.mc.pingAvgMs + 'ms (' + d.mc.success + '/' + d.mc.rounds + ')' : '0/' + d.mc.rounds}</td>
       <td>${delta}</td>
-      <td>${escapeHtml(d.overallStatus)}</td>
-      <td><button class="btn sm" onclick="loadHistoryItem(${idx})">回看</button></td>
+      <td>${stMap[d.overallStatus] || escapeHtml(d.overallStatus)}</td>
+      <td style="white-space:nowrap;">
+        <button class="btn sm" onclick="loadHistoryItem(${idx})">回看</button>
+        <button class="btn sm" onclick="deleteHistoryItem(${idx})">删除</button>
+      </td>
     `;
     tb.appendChild(tr);
   });
@@ -2415,6 +2655,13 @@ function loadHistoryItem(idx) {
   $('btnCopy').disabled = false;
   switchTab('overview', document.querySelector('.nav-item[data-tab="overview"]'));
   showToast(`已加载 ${lastDiag.timestamp} 的诊断快照`);
+}
+function deleteHistoryItem(idx) {
+  const list = getHistory();
+  list.splice(idx, 1);
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(list)); } catch {}
+  renderHistory();
+  showToast('已删除该条历史记录');
 }
 function clearHistory() {
   localStorage.removeItem(HIST_KEY);
@@ -2436,7 +2683,7 @@ async function copyReport() {
   if (!lastDiag) return;
   const d = lastDiag;
   const lines = [
-    `【MC Net Doctor v2.1 诊断报告】 ${d.timestamp} | 健康分: ${d.healthScore}/100`,
+    `【MC Net Doctor v2.2 诊断报告】 ${d.timestamp} | 健康分: ${d.healthScore}/100`,
     `目标: ${d.dns.inputHost} -> ${d.dns.resolvedIP}:${d.dns.resolvedPort} (IPv6: ${d.dns.dohIPv6?.join(',') || '无'})`,
     `代理环境: ${d.dns.fakeIPDetected ? '检测到 Fake-IP/TUN（已通过 DoH 解析真实 IP）' : '直连'}`,
     `中转 ICMP: 平均 ${d.icmp.avgMs}ms (最小 ${d.icmp.minMs} / 最大 ${d.icmp.maxMs}, 抖动 ${d.icmp.jitterMs}ms, 丢包 ${d.icmp.lossPct}%)`,
@@ -2445,13 +2692,16 @@ async function copyReport() {
     `诊断结论:`
   ];
   (d.findings || []).forEach(f => lines.push(`- [${f.level.toUpperCase()}] ${f.title}: ${f.detail}`));
-  try {
-    await navigator.clipboard.writeText(lines.join('\n'));
-    showToast('诊断报告已复制到剪贴板');
-  } catch {
-    showToast('复制失败，请检查剪贴板权限');
-  }
+  const ok = await copyTextSafe(lines.join('\n'));
+  showToast(ok ? '诊断报告已复制到剪贴板' : '复制失败，请检查剪贴板权限');
 }
+
+// Enter shortcut in top inputs
+['hostInput', 'portInput', 'frpPortInput'].forEach(id => {
+  $(id)?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') runDiagnose();
+  });
+});
 
 function escapeHtml(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({
@@ -2462,6 +2712,7 @@ function escapeHtml(s) {
 window.addEventListener('resize', drawChart);
 updateThemeButton();
 renderFRPConfig();
+renderIperfCommand('59.110.156.10');
 renderHistory();
 drawChart();
 loadNetInfo();
