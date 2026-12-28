@@ -1094,7 +1094,7 @@
       </div>
       <div>
         <div class="rail-title">MC Net Doctor</div>
-        <div class="rail-sub">QoS 诊断控制台 · v2.2</div>
+        <div class="rail-sub">QoS 诊断控制台 · v2.4</div>
       </div>
     </div>
 
@@ -2691,7 +2691,7 @@ async function copyReport() {
   if (!lastDiag) return;
   const d = lastDiag;
   const lines = [
-    `【MC Net Doctor v2.2 诊断报告】 ${d.timestamp} | 健康分: ${d.healthScore}/100`,
+    `【MC Net Doctor v2.4 诊断报告】 ${d.timestamp} | 健康分: ${d.healthScore}/100`,
     `目标: ${d.dns.inputHost} -> ${d.dns.resolvedIP}:${d.dns.resolvedPort} (IPv6: ${d.dns.dohIPv6?.join(',') || '无'})`,
     `代理环境: ${d.dns.fakeIPDetected ? '检测到 Fake-IP/TUN（已通过 DoH 解析真实 IP）' : '直连'}`,
     `中转 ICMP: 平均 ${d.icmp.avgMs}ms (最小 ${d.icmp.minMs} / 最大 ${d.icmp.maxMs}, 抖动 ${d.icmp.jitterMs}ms, 丢包 ${d.icmp.lossPct}%)`,

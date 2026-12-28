@@ -1,4 +1,4 @@
-package main
+package doctor
 
 import (
 	"bufio"
@@ -1045,7 +1045,7 @@ func round2(v float64) float64 {
 	return math.Round(v*100) / 100
 }
 
-func runFullDiagnose(ctx context.Context, req DiagnoseRequest) DiagnoseResponse {
+func RunFullDiagnose(ctx context.Context, req DiagnoseRequest) DiagnoseResponse {
 	start := time.Now()
 	if req.PingCount <= 0 {
 		req.PingCount = 10
@@ -1169,7 +1169,7 @@ func computeHealthScore(r *DiagnoseResponse) int {
 	return int(math.Round(score))
 }
 
-func runSingleProbe(ctx context.Context, req ProbeRequest) ProbeResponse {
+func RunSingleProbe(ctx context.Context, req ProbeRequest) ProbeResponse {
 	host, port, _ := parseHostPortInput(req.Host, req.Port)
 	ip := strings.TrimSpace(req.RealIP)
 	if ip == "" {

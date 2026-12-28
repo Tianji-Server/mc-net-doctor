@@ -14,6 +14,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"mc-net-doctor/doctor"
 )
 
 //go:embed web/index.html
@@ -57,7 +59,7 @@ func main() {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
 			return
 		}
-		var req DiagnoseRequest
+		var req doctor.DiagnoseRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数解析失败: " + err.Error()})
 			return
@@ -72,7 +74,7 @@ func main() {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 		defer cancel()
-		resp := runFullDiagnose(ctx, req)
+		resp := doctor.RunFullDiagnose(ctx, req)
 		writeJSON(w, http.StatusOK, resp)
 	})
 
@@ -81,7 +83,7 @@ func main() {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
 			return
 		}
-		var req ProbeRequest
+		var req doctor.ProbeRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数解析失败"})
 			return
@@ -96,7 +98,7 @@ func main() {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		resp := runSingleProbe(ctx, req)
+		resp := doctor.RunSingleProbe(ctx, req)
 		writeJSON(w, http.StatusOK, resp)
 	})
 
@@ -104,7 +106,7 @@ func main() {
 		targetIP := r.URL.Query().Get("target")
 		ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 		defer cancel()
-		writeJSON(w, http.StatusOK, runNetInfo(ctx, targetIP))
+		writeJSON(w, http.StatusOK, doctor.RunNetInfo(ctx, targetIP))
 	})
 
 	mux.HandleFunc("/api/qos-test", func(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +114,7 @@ func main() {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
 			return
 		}
-		var req QoSTestRequest
+		var req doctor.QoSTestRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数解析失败"})
 			return
@@ -127,7 +129,7 @@ func main() {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 		defer cancel()
-		writeJSON(w, http.StatusOK, runQoSTest(ctx, req))
+		writeJSON(w, http.StatusOK, doctor.RunQoSTest(ctx, req))
 	})
 
 	mux.HandleFunc("/api/dns-bench", func(w http.ResponseWriter, r *http.Request) {
@@ -135,7 +137,7 @@ func main() {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
 			return
 		}
-		var req DNSBenchRequest
+		var req doctor.DNSBenchRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数解析失败"})
 			return
@@ -146,7 +148,7 @@ func main() {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		writeJSON(w, http.StatusOK, runDNSBench(ctx, req))
+		writeJSON(w, http.StatusOK, doctor.RunDNSBench(ctx, req))
 	})
 
 	ln, err := net.Listen("tcp", *addr)

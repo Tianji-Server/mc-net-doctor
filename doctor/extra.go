@@ -1,4 +1,4 @@
-package main
+package doctor
 
 import (
 	"bytes"
@@ -464,7 +464,7 @@ func fetchClientIPv6Only(ctx context.Context) string {
 	return ""
 }
 
-func runNetInfo(ctx context.Context, targetIP string) NetInfoResponse {
+func RunNetInfo(ctx context.Context, targetIP string) NetInfoResponse {
 	res := NetInfoResponse{}
 	var ipipInfo IPGeoInfo
 	var ipipErr error
@@ -937,7 +937,7 @@ func runPortMatrix(ctx context.Context, ip string, mcPort, frpPort int, baseICMP
 	return items, p443OK, note
 }
 
-func runQoSTest(ctx context.Context, req QoSTestRequest) QoSTestResponse {
+func RunQoSTest(ctx context.Context, req QoSTestRequest) QoSTestResponse {
 	host, port, portExplicit := parseHostPortInput(req.Host, req.Port)
 	ip := strings.TrimSpace(req.RealIP)
 	if ip == "" {

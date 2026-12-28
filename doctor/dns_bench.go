@@ -1,4 +1,4 @@
-package main
+package doctor
 
 import (
 	"context"
@@ -323,7 +323,7 @@ func resolveWithSpecifiedDNS(ctx context.Context, host string, dnsSpec string, e
 	return item
 }
 
-func runDNSBench(ctx context.Context, req DNSBenchRequest) DNSBenchResponse {
+func RunDNSBench(ctx context.Context, req DNSBenchRequest) DNSBenchResponse {
 	host, port, portExplicit := parseHostPortInput(req.Host, 0)
 	resp := DNSBenchResponse{
 		Timestamp: time.Now().Format("2006-01-02 15:04:05"),

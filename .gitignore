@@ -1,0 +1,7 @@
+# TUI local cache, history snapshots, and exported configs
+.mc-net-doctor/
+
+# Compiled binaries
+mc-net-doctor
+mc-net-doctor.exe
+mc-net-doctor-linux

@@ -1,4 +1,4 @@
-# MC Net Doctor v2.0
+# MC Net Doctor v2.4
 
 针对 **家宽 + FRP + 云中转** 架构的 Minecraft 晚高峰 QoS / 延迟 / 断流可视化诊断与调优工作台。
 
@@ -37,3 +37,25 @@ go build -ldflags="-s -w" -o mc-net-doctor-linux .
 
 - `-addr 127.0.0.1:18080`：自定义监听地址（局域网访问可改为 `0.0.0.0:18080`）。
 - `-no-open`：启动时不自动打开浏览器。
+
+## TUI 调试模式（独立启动，不编入 Web exe）
+
+项目提供独立的tui终端仪表盘（位于 `cmd/tui`，使用独立 `go.mod`，不影响主 Web 程序的纯标准库零依赖编译）：
+
+```powershell
+# Windows (PowerShell 或双击/CMD 运行 start-tui.bat)
+.\start-tui.ps1
+.\start-tui.bat -host play.example.com -port 25565 -auto
+.\start-tui.ps1 -Rebuild
+```
+
+```bash
+# Linux / macOS
+chmod +x ./start-tui.sh
+./start-tui.sh
+./start-tui.sh -host play.example.com -port 25565 -auto
+./start-tui.sh --rebuild
+```
+
+- 启动脚本会自动检测 Go 环境，并将 TUI 编译缓存到 `.mc-net-doctor/bin/` 以加速二次启动（源码变更自动重编）。
+- TUI 内的历史快照、导出 JSON 与 FRP 配置文件统一保存在 `.mc-net-doctor/` 下。
